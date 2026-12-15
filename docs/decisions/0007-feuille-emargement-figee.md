@@ -1,6 +1,6 @@
 # 0007 — Feuille d'émargement figée à l'ouverture
 
-- **Statut** : Proposée
+- **Statut** : Remplacée par [0008](0008-schema-equipe-statut-deduit.md)
 - **Date** : 2026-12-15
 
 ## Contexte

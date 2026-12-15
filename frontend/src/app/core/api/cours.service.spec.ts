@@ -1,4 +1,9 @@
-import { HttpErrorResponse, provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
+import {
+  HttpErrorResponse,
+  provideHttpClient,
+  withFetch,
+  withInterceptors,
+} from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { http, HttpResponse } from 'msw';
 import { firstValueFrom } from 'rxjs';
@@ -7,13 +12,11 @@ import { tokenPour } from '../../../mocks/handlers';
 import { server } from '../../../mocks/node';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { TokenStore } from '../auth/token-store';
+import { jourParis } from '../dates/paris';
 import { CoursService } from './cours.service';
 
-/** Date locale du jour au format YYYY-MM-DD. */
-function aujourdhui(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+/** Jour à Paris au format YYYY-MM-DD, comme le calcule le back. */
+const aujourdhui = (): string => jourParis();
 
 function connecter(mail: string): void {
   const compte = db.comptes.find((c) => c.mail === mail)!;
@@ -39,7 +42,7 @@ describe('CoursService (contre les mocks MSW)', () => {
     expect(cours.map((c) => c.intitule)).toEqual(['Architecture logicielle', 'Tests automatisés']);
   });
 
-  it("ne renvoie rien pour un autre jour", async () => {
+  it('ne renvoie rien pour un autre jour', async () => {
     connecter('alice@ecole.fr');
 
     const cours = await firstValueFrom(service.duJour('2000-01-01'));
@@ -63,7 +66,7 @@ describe('CoursService (contre les mocks MSW)', () => {
         debut: '2026-12-15T09:00:00Z',
         fin: '2026-12-15T10:00:00Z',
         promotionId: 1,
-        salleId: null,
+        salleId: 1,
       }),
     ).catch((e) => e);
 

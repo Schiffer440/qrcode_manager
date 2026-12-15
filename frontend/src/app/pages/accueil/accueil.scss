@@ -1,0 +1,164 @@
+.accueil {
+  max-width: 54rem;
+  padding: clamp(2rem, 6vw, 4.5rem) clamp(1.25rem, 4vw, 3.5rem) 4rem;
+}
+
+.accueil__salut {
+  font-family: var(--police-titre);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(2.75rem, 7vw, 5rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.accueil__date {
+  margin-top: 0.75rem;
+  color: var(--encre-douce);
+  font-size: var(--texte-l);
+
+  &::first-letter {
+    text-transform: uppercase;
+  }
+}
+
+.accueil__vide,
+.cours {
+  margin-top: 3rem;
+}
+
+.cours__entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.cours__titre {
+  font-size: var(--texte-l);
+  font-weight: 700;
+}
+
+.cours__message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: 1rem;
+  color: var(--encre-douce);
+}
+
+.cours__liste {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--encre);
+}
+
+.cours__ligne {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--filet);
+}
+
+.cours__horaire {
+  display: grid;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cours__fin {
+  color: var(--encre-douce);
+  font-weight: 500;
+}
+
+.cours__intitule {
+  font-size: var(--texte-l);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.cours__lien {
+  color: inherit;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+
+  &:hover {
+    text-decoration-color: var(--trait);
+  }
+}
+
+.cours__detail {
+  margin-top: 0.25rem;
+  color: var(--encre-douce);
+}
+
+.cours__etat {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--texte-s);
+  font-weight: 700;
+  white-space: nowrap;
+
+  color: var(--encre-douce);
+}
+
+/* Pastille orange : la feuille attend une action (pointage, signatures). */
+.cours__etat--actif {
+  color: var(--encre);
+
+  &::before {
+    content: '';
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background: var(--trait);
+  }
+}
+
+.signatures__confirmation,
+.signatures__rappel {
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  border-left: 4px solid var(--trait);
+  background: var(--feuille);
+  font-weight: 600;
+}
+
+.signatures__rappel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.cours__astuce {
+  margin-top: 1.5rem;
+  color: var(--encre-douce);
+}
+
+@media (max-width: 40rem) {
+  .cours__ligne {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  /* Heures sur une ligne : le « à » réservé aux lecteurs d'écran devient visible. */
+  .cours__horaire {
+    display: flex;
+    gap: 0.375rem;
+
+    .lecteur-seulement {
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+    }
+  }
+}

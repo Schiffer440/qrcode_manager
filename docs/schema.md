@@ -1,91 +1,133 @@
 # Schéma de base de données
 
-> **Statut : en cours de modification par l'équipe.** Ce document reprend la proposition issue de la revue du schéma ; il sera remplacé par la première migration du back une fois le schéma arrêté.
+> **Statut : schéma de l'équipe (2026-12-15), avec les ajouts minimaux nécessaires au contrat d'API.** Il servira de base à la première migration du back. Décision associée : [ADR 0008](decisions/0008-schema-equipe-statut-deduit.md).
 
 ## Exigence principale
 
-Pour chaque cours, on doit pouvoir prouver **qui était présent, qui a signé et qui était absent**, et cette feuille ne doit plus changer après coup (même si un étudiant change de promo ensuite). D'où :
+Pour chaque cours, on doit pouvoir prouver **qui était présent, qui a signé et qui était absent**. Cette feuille ne doit plus changer après coup, même si un étudiant change de promo ensuite. D'où :
 
-- une ligne `emargement` est créée pour **chaque étudiant attendu** à l'ouverture de l'émargement, avec le statut `ABSENT` ;
-- le scan du QR renseigne `scanne_le` (preuve de présence) et passe le statut à `PRESENT` ou `RETARD` ;
-- la signature renseigne `signe_le` et `signature` ;
-- toute correction manuelle est tracée dans `emargement_log`.
+- à l'ouverture de l'émargement, une ligne `emargement` (la session) est créée pour le cours, puis une ligne `emargement_eleve` avec `heure = null` pour **chaque élève de la promo** : c'est la liste figée ;
+- le formateur pointe les présents, ou l'élève scanne le QR : cela renseigne `heure` (preuve de présence) ;
+- le formateur envoie la demande de signature (`signature_demandee_le`) : les élèves notés présents signent depuis l'app, ce qui renseigne `signe_le` et `signature` ;
+- le formateur valide la feuille (`validee_le`) : les présents qui n'ont pas signé repassent absents, puis plus rien ne change ([ADR 0009](decisions/0009-signature-depuis-l-app.md)).
 
-« Présent et a signé » : `statut IN ('PRESENT','RETARD') AND signe_le IS NOT NULL`.
+Le statut renvoyé par l'API n'est pas stocké, il est **déduit** : `ABSENT` si `heure is null`, sinon `PRESENT`.
 
-## Proposition
+« Présent et a signé » : `heure is not null and signe_le is not null`.
+
+## Schéma
+
+Les noms de tables sont en minuscules : avec `Emargement_Eleve`, PostgreSQL (et Supabase) imposerait des guillemets dans chaque requête.
+Les colonnes marquées `-- ajout` ne figurent pas sur le diagramme de l'équipe ; la raison est donnée en dessous.
 
 ```sql
 create table compte (
-  id        bigint generated always as identity primary key,
-  role      text not null check (role in ('ETUDIANT','PROF','ADMIN')),
-  nom       text not null,
-  prenom    text not null,
-  mail      text not null,
-  mdp_hash  text not null,                         -- BCrypt, jamais en clair
-  actif     boolean not null default true,         -- on désactive, on ne supprime pas
-  cree_le   timestamptz not null default now()
+  id      bigint generated always as identity primary key,
+  role    varchar not null check (role in ('ETUDIANT','PROF','ADMIN')),  -- ajout : check
+  nom     varchar not null,
+  prenom  varchar not null,
+  mail    varchar not null,
+  mdp     varchar not null              -- hash BCrypt, jamais le mot de passe en clair
 );
-create unique index compte_mail_uk on compte (lower(mail));
+create unique index compte_mail_uk on compte (lower(mail));             -- ajout
 
-create table promotion (id bigint generated always as identity primary key, nom text not null unique);
-create table salle     (id bigint generated always as identity primary key, nom text not null unique);
+create table promotion (
+  id   bigint generated always as identity primary key,
+  nom  varchar not null unique                                           -- ajout : not null, unique
+);
+
+create table salle (
+  id      bigint generated always as identity primary key,
+  numero  integer not null unique                                        -- ajout : unique
+);
 
 create table eleve (
-  id           bigint generated always as identity primary key,
-  compte_id    bigint not null unique references compte on delete restrict,
-  promotion_id bigint not null references promotion on delete restrict
+  id         bigint generated always as identity primary key,
+  compte     bigint not null unique references compte on delete restrict,
+  promotion  bigint not null references promotion on delete restrict
 );
-create index eleve_promotion_idx on eleve (promotion_id);
+create index eleve_promotion_idx on eleve (promotion);
 
 create table prof (
-  id        bigint generated always as identity primary key,
-  compte_id bigint not null unique references compte on delete restrict
+  id      bigint generated always as identity primary key,
+  compte  bigint not null unique references compte on delete restrict
 );
 
 create table cours (
-  id                   bigint generated always as identity primary key,
-  intitule             text not null,
-  debut                timestamptz not null,
-  fin                  timestamptz not null check (fin > debut),
-  promotion_id         bigint not null references promotion on delete restrict,
-  prof_id              bigint not null references prof on delete restrict,
-  salle_id             bigint references salle on delete set null,
-  emargement_ouvert_le timestamptz,
-  emargement_ferme_le  timestamptz
+  id           bigint generated always as identity primary key,
+  intitule     varchar not null,                                         -- ajout
+  jour         date not null,
+  heure_debut  time not null,           -- heure de Paris (voir « Dates »)
+  heure_fin    time not null check (heure_fin > heure_debut),            -- ajout : check
+  promo        bigint not null references promotion on delete restrict,
+  prof         bigint not null references prof on delete restrict,
+  salle        bigint not null references salle on delete restrict
 );
-create index cours_promo_debut_idx on cours (promotion_id, debut);
-create index cours_prof_debut_idx  on cours (prof_id, debut);
+create index cours_promo_jour_idx on cours (promo, jour);
+create index cours_prof_jour_idx  on cours (prof, jour);
 
+-- Session d'émargement d'un cours : une seule par cours.
 create table emargement (
-  id         bigint generated always as identity primary key,
-  cours_id   bigint not null references cours on delete restrict,
-  eleve_id   bigint not null references eleve on delete restrict,
-  statut     text not null default 'ABSENT'
-             check (statut in ('ABSENT','PRESENT','RETARD','EXCUSE')),
-  methode    text check (methode in ('QR','MANUEL')),
-  scanne_le  timestamptz,
-  signe_le   timestamptz,
-  signature  text,                                 -- tracé SVG ou chemin vers le fichier
-  unique (cours_id, eleve_id),
-  check (signe_le is null or signature is not null)
-);
-create index emargement_eleve_idx on emargement (eleve_id);
-
-create table emargement_log (
   id             bigint generated always as identity primary key,
-  emargement_id  bigint not null references emargement on delete restrict,
-  auteur_id      bigint references compte,
-  action         text not null,
-  ancien_statut  text,
-  nouveau_statut text,
-  horodatage     timestamptz not null default now(),
-  ip             inet,
-  user_agent     text
+  validite       boolean not null default true,  -- true = ouverte (pointage, scan, signature), false = fermée
+  cours          bigint not null unique references cours on delete restrict,
+  date_creation  timestamptz not null default now(),  -- première ouverture
+  signature_demandee_le  timestamptz,                                      -- ajout (ADR 0009)
+  validee_le             timestamptz,   -- feuille validée : plus aucune modification  -- ajout (ADR 0009)
+  check (validee_le is null or validite = false)                          -- ajout
 );
+
+-- Une ligne par élève attendu, créée à l'ouverture (liste figée).
+create table emargement_eleve (
+  id             bigint generated always as identity primary key,
+  heure          timestamptz,           -- pointage du formateur ou scan ; null = absent
+  emargement_id  bigint not null references emargement on delete restrict,
+  eleve_id       bigint not null references eleve on delete restrict,
+  signe_le       timestamptz,                                            -- ajout
+  signature      text,                  -- attribut d d'un chemin SVG (M/L et nombres)  -- ajout
+  unique (emargement_id, eleve_id),                                      -- ajout (remplace l'unicité de eleve_id seul)
+  check (signe_le is null or (signature is not null and heure is not null))  -- ajout
+);
+create index emargement_eleve_eleve_idx on emargement_eleve (eleve_id);
 ```
 
-## Points ouverts
+### Ajouts par rapport au diagramme, et pourquoi
 
-- Garder la table `prof` (la base garantit qu'un cours a bien un prof) ou faire pointer `cours.prof_id` vers `compte` (plus simple, vérification dans le code) ?
+| Ajout | Raison |
+|---|---|
+| `cours.intitule` | Sans lui, les écrans ne peuvent afficher que « salle 204, 9h-12h » (champ `Cours.intitule` du contrat). |
+| `emargement_eleve.signe_le`, `signature` | Sans eux, on ne peut pas prouver qui a **signé** (distinct de qui a scanné), et `POST /emargements/signature` n'a rien où écrire. |
+| `unique (emargement_id, eleve_id)` | Le diagramme marque `eleve_id` unique **seul** : un élève ne pourrait émarger qu'une fois dans toute sa scolarité. L'unicité doit porter sur le couple (une ligne par élève et par session), ce qui bloque aussi les doublons en cas de double clic. |
+| index unique sur `lower(mail)` | La connexion se fait par mail : deux comptes avec le même mail rendraient la connexion ambiguë. |
+| `check` sur `role` et les heures | Une valeur inattendue (`'prof'` en minuscules, fin avant début) serait refusée par la base plutôt que découverte en production. |
+| `promotion.nom not null unique`, `salle.numero unique` | Une promo sans nom ou deux salles « 204 » rendraient les listes déroulantes ambiguës. |
+
+## Dates
+
+- `cours.jour`, `heure_debut` et `heure_fin` sont l'heure **légale de Paris** (pas d'UTC). Le back reconstruit les instants avec `ZonedDateTime.of(jour, heure, ZoneId.of("Europe/Paris"))` et les renvoie en ISO 8601 avec fuseau (`Cours.debut` / `Cours.fin` dans le contrat).
+- Un cours commence et finit **le même jour** : le back refuse en 400 une création dont `debut` et `fin` (convertis à l'heure de Paris) tombent sur deux jours différents.
+- Les horodatages d'événements (`date_creation`, `heure`, `signe_le`) restent en `timestamptz`.
+
+## Correspondance avec le contrat d'API (`models.ts`)
+
+| Contrat | Base |
+|---|---|
+| `Cours.debut` / `fin` | `cours.jour` + `heure_debut` / `heure_fin`, à l'heure de Paris |
+| `Cours.emargementOuvert` | `emargement.validite` (`false` s'il n'existe pas encore de ligne `emargement`) |
+| `Cours.emargementOuvertLe` | `emargement.date_creation` |
+| `Cours.signatureDemandeeLe` | `emargement.signature_demandee_le` |
+| `Cours.feuilleValideeLe` | `emargement.validee_le` |
+| `Salle.numero` | `salle.numero` |
+| `LigneEmargement.id` | `emargement_eleve.id` |
+| `LigneEmargement.scanneLe` | `emargement_eleve.heure` |
+| `LigneEmargement.signeLe`, `signature` | `emargement_eleve.signe_le`, `signature` |
+| `LigneEmargement.statut` | déduit : `PRESENT` si `heure` est renseignée |
+| `LigneEmargement.etudiant.id`, `Compte.id` | `compte.id` (pas `eleve.id`) |
+
+## Limites assumées (voir ADR 0008)
+
+- Pas de statut `EXCUSE` ni `RETARD`, ni de journal des corrections manuelles : une correction du prof n'est pas tracée.
+- La provenance d'une signature (QR ou application) n'est pas enregistrée (ADR 0009).
+- Pour protéger la preuve, le back refuse (409) de repasser en absent une ligne déjà signée.
+- `salle.numero` est un entier : une salle nommée « B204 » ne peut pas être enregistrée telle quelle.
 - Supabase : activer la RLS sur toutes les tables, sans policy, si l'API Supabase reste exposée (le back se connecte avec le rôle propriétaire et n'est pas concerné).

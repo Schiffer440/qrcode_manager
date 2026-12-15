@@ -37,11 +37,31 @@ make front-mock   # hors Docker
 make mock         # dans Docker
 ```
 
-Comptes de démo (mot de passe `demo1234`) : `prof@ecole.fr`, `alice@ecole.fr`, `bob@ecole.fr`, `admin@ecole.fr`.
+Comptes de démo (mot de passe `demo1234`), proposés en un clic sur la page de connexion en mode mock :
 
-- **Contrat d'API** : `frontend/src/app/core/api/models.ts`. Toute évolution de l'API passe d'abord par ce fichier, puis par les mocks (`frontend/src/mocks/handlers.ts`).
-- **Tests** : les mêmes handlers servent aux tests Vitest (`src/test-setup.ts`). Une requête non mockée fait échouer le test. Pour simuler un cas particulier dans un seul test : `server.use(http.get('/api/...', () => ...))`.
-- **Production** : MSW n'est jamais inclus dans le build. `src/mocks/demarrer.ts` n'est remplacé par sa version mock qu'en configuration `mock`.
+| Mail | Rôle | Pour tester |
+|---|---|---|
+| `prof@ecole.fr` | Formateur (Claire Martin) | ses 2 cours du jour, promo B3 Dev |
+| `prof2@ecole.fr` | Formateur (Thomas Nguyen) | un cours d'une autre promo (droits : pas d'accès aux cours de Claire) |
+| `alice@ecole.fr`, `bob@ecole.fr`, `ines@ecole.fr` | Étudiants B3 Dev | cours de leur promo, fenêtre de signature |
+| `chloe@ecole.fr` | Étudiante B1 Cyber | ne voit que le cours de sa promo |
+| `admin@ecole.fr` | Administration | pas encore d'écran |
+
+Ces comptes n'existent que dans les mocks (`frontend/src/mocks/data.ts`) et sont absents du build de production.
+
+### Tester une feuille d'émargement de bout en bout (mode mock)
+
+En mode mock, la base de démo est **partagée entre les onglets** du navigateur, et chaque onglet a **sa propre session**. On peut donc jouer le formateur et les élèves côte à côte, dans **une même fenêtre** :
+
+> Pas de navigation privée pour un seul des rôles : une fenêtre privée a son propre stockage, donc sa propre base de démo, et l'élève n'y verrait jamais le cours du formateur. Les deux onglets doivent aussi avoir exactement la même adresse (`localhost:4200` et `127.0.0.1:4200` ne partagent pas leurs données).
+
+
+1. Onglet 1 : connexion `prof@ecole.fr`, puis **Créer un cours de test** (il commence maintenant, promo B3 Dev).
+2. **Ouvrir la feuille d'émargement**, cocher par exemple Alice et Bob présents, puis **Demander la signature aux présents**.
+3. Onglet 2 : connexion `alice@ecole.fr`. Une fenêtre de signature s'ouvre d'elle-même (sous 5 s) : tracer la signature, **Signer**.
+4. Onglet 1 : la signature d'Alice apparaît en direct (sous 3 s). **Valider la feuille** : Bob, présent sans signature, passe absent, et la feuille est figée.
+
+Un élève non coché (`ines@ecole.fr`) ne voit jamais la fenêtre. Pour tout remettre à zéro : **Réinitialiser les données de démo**, en bas de la page de connexion (les données repartent aussi de zéro chaque jour).
 
 ## Documentation
 

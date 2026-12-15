@@ -1,0 +1,41 @@
+.entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding: 1rem clamp(1.25rem, 4vw, 3.5rem);
+  border-bottom: 1px solid var(--filet);
+}
+
+.entete__marque {
+  color: inherit;
+  text-decoration: none;
+}
+
+.entete__compte {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+
+  p {
+    display: grid;
+    text-align: right;
+    line-height: 1.3;
+  }
+}
+
+.entete__nom {
+  font-weight: 600;
+}
+
+.entete__role {
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+}
+
+@media (max-width: 40rem) {
+  .entete__compte p {
+    display: none;
+  }
+}
