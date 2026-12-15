@@ -88,15 +88,19 @@ export interface DemandeSignature {
 }
 
 /**
- * Tracé d'une signature : uniquement l'attribut `d` d'un chemin SVG, fait de commandes
- * M et L et de nombres (ex. "M10 20 L15 22 L30 25"), dans un repère de 600 × 200.
+ * Tracé d'une signature : uniquement l'attribut `d` d'un chemin SVG, dans un repère de 600 × 200.
+ * Il commence par un point « M x y », suivi de points « M x y » (nouveau trait) ou « L x y »
+ * (trait continu), séparés par une espace ; x et y sont des nombres positifs, au dixième près.
+ * Exemple : "M10 20 L15 22.5 L30 25 M40 20 L45 30".
  *
  * Jamais de balisage SVG complet : il pourrait contenir du script. Le back refuse en 400
- * tout autre caractère (FORMAT_TRACE_SIGNATURE) ou un tracé de plus de TAILLE_MAX_SIGNATURE caractères.
+ * tout tracé qui ne suit pas cette grammaire (FORMAT_TRACE_SIGNATURE, à vérifier sur toute
+ * la chaîne : matches() en Java, pas find()) ou de plus de TAILLE_MAX_SIGNATURE caractères
+ * (longueur vérifiée avant l'expression régulière).
  */
 export type TraceSignature = string;
 
-export const FORMAT_TRACE_SIGNATURE = /^[ML0-9. -]+$/;
+export const FORMAT_TRACE_SIGNATURE = /^M\d+(\.\d)? \d+(\.\d)?( [ML]\d+(\.\d)? \d+(\.\d)?)*$/;
 export const TAILLE_MAX_SIGNATURE = 20_000;
 
 // ---- Requêtes / réponses ----

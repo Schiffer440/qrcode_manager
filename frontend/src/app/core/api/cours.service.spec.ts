@@ -81,4 +81,25 @@ describe('CoursService (contre les mocks MSW)', () => {
 
     expect((erreur as HttpErrorResponse).status).toBe(500);
   });
+
+  it.each([
+    ['des dates illisibles', { debut: 'pas une date', fin: 'pas une date' }],
+    ['un intitulé trop long', { intitule: 'x'.repeat(201) }],
+  ])('refuse la création avec %s (400)', async (_cas, champs) => {
+    connecter('prof@ecole.fr');
+    const maintenant = new Date();
+
+    const erreur = await firstValueFrom(
+      service.creer({
+        intitule: 'Cours',
+        debut: maintenant.toISOString(),
+        fin: new Date(maintenant.getTime() + 60_000).toISOString(),
+        promotionId: 1,
+        salleId: 1,
+        ...champs,
+      }),
+    ).catch((e) => e);
+
+    expect((erreur as HttpErrorResponse).status).toBe(400);
+  });
 });

@@ -24,6 +24,7 @@ import {
   db,
   FEUILLE_VIERGE,
   INTENTION_DUREE_MS,
+  type Intention,
   MOT_DE_PASSE_DEMO,
   prochainId,
   QR_FENETRE_MS,
@@ -145,9 +146,30 @@ function erreurTrace(trace: unknown): string | null {
   return null;
 }
 
-function signer(ligne: LigneEmargement, trace: string): void {
+/** Longueur maximale d'un intitulé de cours. */
+const TAILLE_MAX_INTITULE = 200;
+
+/**
+ * Supprime les intentions de signature (parcours QR) qui correspondent au filtre.
+ * Une intention doit mourir avec la possibilité de signer : sinon, encore valable 5 min,
+ * elle permettrait de signer sur une feuille fermée ou validée, ou d'écraser une signature.
+ */
+function supprimerIntentions(filtre: (intention: Intention) => boolean): void {
+  for (const [id, intention] of Object.entries(db.intentions)) {
+    if (filtre(intention)) delete db.intentions[id];
+  }
+}
+
+/** Enregistre la signature, puis invalide toutes les intentions de cet élève pour ce cours. */
+function signer(coursId: number, ligne: LigneEmargement, trace: string): void {
   ligne.signeLe = new Date().toISOString();
   ligne.signature = trace;
+  supprimerIntentions((i) => i.coursId === coursId && i.etudiantId === ligne.etudiant.id);
+}
+
+/** Vrai si la valeur est une date ISO lisible. */
+function dateValide(valeur: unknown): valeur is string {
+  return typeof valeur === 'string' && !Number.isNaN(Date.parse(valeur));
 }
 
 // ---------------------------------------------------------------------------
@@ -186,7 +208,11 @@ export const handlers = [
 
       const date = new URL(request.url).searchParams.get('date');
       const cours = db.cours
-        .filter((c) => (compte.role === 'PROF' ? c.prof.id === compte.id : c.promotion.id === compte.promotion?.id))
+        .filter((c) =>
+          compte.role === 'PROF'
+            ? c.prof.id === compte.id
+            : c.promotion.id === compte.promotion?.id,
+        )
         .filter((c) => !date || jourParis(c.debut) === date)
         .sort((a, b) => a.debut.localeCompare(b.debut));
       return HttpResponse.json<Cours[]>(cours);
@@ -209,9 +235,25 @@ export const handlers = [
       const prof = exiger(request, 'PROF');
       if (prof instanceof Response) return prof;
 
-      const corps = (await request.json()) as CreerCoursRequest;
-      if (!corps.intitule?.trim()) {
+      const corps = (await request.json()) as Partial<CreerCoursRequest>;
+      if (typeof corps.intitule !== 'string' || !corps.intitule.trim()) {
         return probleme(400, 'Requête invalide', "L'intitulé est obligatoire");
+      }
+      if (corps.intitule.trim().length > TAILLE_MAX_INTITULE) {
+        return probleme(
+          400,
+          'Requête invalide',
+          `L'intitulé dépasse ${TAILLE_MAX_INTITULE} caractères`,
+        );
+      }
+      // Sans ce contrôle, des dates illisibles passaient les comparaisons (NaN) et le cours,
+      // créé quand même, faisait planter l'affichage des heures sur les pages de la promo.
+      if (!dateValide(corps.debut) || !dateValide(corps.fin)) {
+        return probleme(
+          400,
+          'Requête invalide',
+          'Dates de début et de fin attendues au format ISO 8601',
+        );
       }
       if (new Date(corps.fin) <= new Date(corps.debut)) {
         return probleme(400, 'Requête invalide', 'La fin doit être après le début');
@@ -280,6 +322,7 @@ export const handlers = [
         return probleme(409, cours.feuilleValideeLe ? 'Feuille validée' : 'Feuille jamais ouverte');
       }
       cours.emargementOuvert = false;
+      supprimerIntentions((i) => i.coursId === cours.id);
       return HttpResponse.json<Cours>(cours);
     }),
   ),
@@ -293,7 +336,11 @@ export const handlers = [
       const cours = coursDuProf(prof, params['id']);
       if (cours instanceof Response) return cours;
       if (!feuilleModifiable(cours)) {
-        return probleme(409, 'Feuille fermée', "Ouvrez la feuille d'émargement avant de demander les signatures");
+        return probleme(
+          409,
+          'Feuille fermée',
+          "Ouvrez la feuille d'émargement avant de demander les signatures",
+        );
       }
       if (!lignesDe(cours).some((l) => l.statut === 'PRESENT')) {
         return probleme(409, 'Aucun élève présent', 'Notez au moins un élève présent');
@@ -312,7 +359,19 @@ export const handlers = [
       const cours = coursDuProf(prof, params['id']);
       if (cours instanceof Response) return cours;
       if (!cours.emargementOuvertLe || cours.feuilleValideeLe) {
-        return probleme(409, cours.feuilleValideeLe ? 'Feuille déjà validée' : 'Feuille jamais ouverte');
+        return probleme(
+          409,
+          cours.feuilleValideeLe ? 'Feuille déjà validée' : 'Feuille jamais ouverte',
+        );
+      }
+      // Valider sans avoir demandé les signatures ferait passer absents tous les présents, sans retour.
+      // Sans aucun présent (personne n'est venu), il n'y a rien à perdre : la validation reste possible.
+      if (!cours.signatureDemandeeLe && lignesDe(cours).some((l) => l.statut === 'PRESENT')) {
+        return probleme(
+          409,
+          'Signatures non demandées',
+          'Demandez la signature aux présents avant de valider la feuille',
+        );
       }
 
       for (const ligne of lignesDe(cours)) {
@@ -323,6 +382,7 @@ export const handlers = [
       }
       cours.feuilleValideeLe = new Date().toISOString();
       cours.emargementOuvert = false;
+      supprimerIntentions((i) => i.coursId === cours.id);
       return HttpResponse.json<Cours>(cours);
     }),
   ),
@@ -415,7 +475,9 @@ export const handlers = [
       const demandes: DemandeSignature[] = db.cours
         .filter((c) => c.signatureDemandeeLe && feuilleModifiable(c))
         .filter((c) =>
-          lignesDe(c).some((l) => l.etudiant.id === etudiant.id && l.statut === 'PRESENT' && !l.signeLe),
+          lignesDe(c).some(
+            (l) => l.etudiant.id === etudiant.id && l.statut === 'PRESENT' && !l.signeLe,
+          ),
         )
         .map((c) => ({ cours: resumeCours(c), demandeeLe: c.signatureDemandeeLe! }));
       return HttpResponse.json<DemandeSignature[]>(demandes);
@@ -440,15 +502,19 @@ export const handlers = [
         return probleme(403, 'Accès refusé', "Vous n'êtes pas inscrit à ce cours");
       }
       if (!cours.signatureDemandeeLe || !feuilleModifiable(cours)) {
-        return probleme(409, 'Signature impossible', "Le formateur n'attend pas de signature pour ce cours");
+        return probleme(
+          409,
+          'Signature impossible',
+          "Le formateur n'attend pas de signature pour ce cours",
+        );
       }
       if (ligne.statut !== 'PRESENT') {
-        return probleme(403, 'Accès refusé', "Le formateur ne vous a pas noté présent à ce cours");
+        return probleme(403, 'Accès refusé', 'Le formateur ne vous a pas noté présent à ce cours');
       }
       if (ligne.signeLe) {
         return probleme(409, 'Déjà signé', 'Votre signature est déjà enregistrée');
       }
-      signer(ligne, signature);
+      signer(cours.id, ligne, signature);
       return HttpResponse.json<LigneEmargement>(ligne);
     }),
   ),
@@ -464,8 +530,11 @@ export const handlers = [
       const etudiant = exiger(request, 'ETUDIANT');
       if (etudiant instanceof Response) return etudiant;
 
-      const { token } = (await request.json()) as { token: string };
-      const match = token?.match(/^qr-(\d+)-(\d+)$/);
+      const { token } = (await request.json()) as { token?: unknown };
+      if (typeof token !== 'string') {
+        return probleme(400, 'Requête invalide', 'Jeton de QR code attendu');
+      }
+      const match = token.match(/^qr-(\d+)-(\d+)$/);
       const fenetre = fenetreQr();
       if (!match || ![fenetre, fenetre - 1].includes(Number(match[2]))) {
         return probleme(410, 'QR code expiré', 'Scannez à nouveau le QR code affiché en salle');
@@ -516,16 +585,24 @@ export const handlers = [
         return probleme(400, 'Requête invalide', erreur);
       }
 
-      const ligne = (db.emargements[intention.coursId] ?? []).find((l) => l.etudiant.id === etudiant.id);
-      if (!ligne) {
+      const cours = db.cours.find((c) => c.id === intention.coursId);
+      const ligne = cours && lignesDe(cours).find((l) => l.etudiant.id === etudiant.id);
+      if (!cours || !ligne) {
         return probleme(404, 'Émargement introuvable');
+      }
+      // Défense en profondeur : les intentions sont déjà supprimées à la fermeture, à la validation
+      // et à la signature, mais une feuille figée ou une signature existante ne doit jamais être modifiée.
+      if (!feuilleModifiable(cours)) {
+        return probleme(409, cours.feuilleValideeLe ? 'Feuille validée' : 'Feuille fermée');
+      }
+      if (ligne.signeLe) {
+        return probleme(409, 'Déjà signé', 'Votre signature est déjà enregistrée');
       }
       if (!ligne.scanneLe) {
         // Le prof a repassé l'élève en absent entre le scan et la signature.
         return probleme(409, 'Présence annulée', 'Scannez à nouveau le QR code');
       }
-      signer(ligne, signature);
-      delete db.intentions[intentionId];
+      signer(cours.id, ligne, signature);
       return HttpResponse.json<LigneEmargement>(ligne);
     }),
   ),
@@ -541,7 +618,12 @@ export const handlers = [
       for (const cours of db.cours) {
         const ligne = lignesDe(cours).find((l) => l.etudiant.id === etudiant.id);
         if (ligne) {
-          historique.push({ id: ligne.id, cours: resumeCours(cours), statut: ligne.statut, signeLe: ligne.signeLe });
+          historique.push({
+            id: ligne.id,
+            cours: resumeCours(cours),
+            statut: ligne.statut,
+            signeLe: ligne.signeLe,
+          });
         }
       }
       return HttpResponse.json<EmargementEtudiant[]>(historique);
