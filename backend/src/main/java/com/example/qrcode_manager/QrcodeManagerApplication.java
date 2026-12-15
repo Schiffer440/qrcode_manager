@@ -7,7 +7,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class QrcodeManagerApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(QrcodeManagerApplication.class, args);
+		SpringApplication.run(
+				QrcodeManagerApplication.class,
+				args
+		);
 	}
-
 }
