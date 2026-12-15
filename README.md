@@ -63,6 +63,22 @@ En mode mock, la base de démo est **partagée entre les onglets** du navigateur
 
 Un élève non coché (`ines@ecole.fr`) ne voit jamais la fenêtre. Pour tout remettre à zéro : **Réinitialiser les données de démo**, en bas de la page de connexion (les données repartent aussi de zéro chaque jour).
 
+## Tests e2e (Playwright)
+
+Les parcours complets (connexion, accueil, déconnexion, droits, accessibilité WCAG AA) tournent dans un vrai navigateur, contre le front en mode mock : aucun back nécessaire.
+
+```bash
+cd frontend && npx playwright install chromium   # une seule fois
+make front-e2e                                   # ordinateur + téléphone (Pixel 7)
+cd frontend && npm run e2e:ui                    # mode interactif, pour écrire ou déboguer un test
+```
+
+Le serveur de test démarre tout seul sur le port 4300. En cas d'échec, traces et captures sont dans `frontend/test-results/`.
+
+- **Contrat d'API** : `frontend/src/app/core/api/models.ts`. Toute évolution de l'API passe d'abord par ce fichier, puis par les mocks (`frontend/src/mocks/handlers.ts`).
+- **Tests** : les mêmes handlers servent aux tests Vitest (`src/test-setup.ts`). Une requête non mockée fait échouer le test. Pour simuler un cas particulier dans un seul test : `server.use(http.get('/api/...', () => ...))`.
+- **Production** : MSW n'est jamais inclus dans le build. `src/mocks/demarrer.ts` n'est remplacé par sa version mock qu'en configuration `mock`.
+
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md) : conventions de l'équipe (Git, contrat d'API, tests, sécurité), lisibles aussi par les agents IA.

@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup check up dev down restart stop ps logs build rebuild reset \
         mock db db-shell mail sh-back sh-front \
-        front-install front-start front-mock front-test front-build \
+        front-install front-start front-mock front-test front-e2e front-build \
         back-run back-test back-build test
 
 COMPOSE := docker compose
@@ -117,6 +117,9 @@ front-mock: ## Serveur de dev avec les mocks MSW (aucun back nécessaire)
 
 front-test: ## Lance les tests Vitest du front (une fois)
 	cd $(FRONT) && npm run test:ci
+
+front-e2e: ## Tests e2e Playwright (navigateur, front en mode mock sur :4300)
+	cd $(FRONT) && npm run e2e
 
 front-build: ## Build de production du front
 	cd $(FRONT) && npm run build

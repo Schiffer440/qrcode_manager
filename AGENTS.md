@@ -22,6 +22,7 @@ make setup        # premier lancement : vérifie Docker, crée .env, construit l
 make dev          # toute la stack, rechargement automatique
 make front-mock   # front seul sur les mocks, sans back
 make test         # tests front (Vitest) puis back (JUnit, base requise : make db)
+make front-e2e    # parcours e2e Playwright (front en mode mock, ordinateur + téléphone)
 ```
 
 Front : http://localhost:4200 · API : http://localhost:8080/api · Mailpit : http://localhost:8025
@@ -43,7 +44,7 @@ Front : http://localhost:4200 · API : http://localhost:8080/api · Mailpit : ht
 ### Tests
 - **Front** : Vitest avec les mocks MSW partagés. Une requête non mockée fait échouer le test. Pour un cas particulier : `server.use(http.get('/api/...', ...))`.
 - **Back** : JUnit avec une vraie base PostgreSQL, jamais H2. Les règles qui dépendent de l'heure reçoivent une `Clock` injectée.
-- **Parcours complet** : Playwright (e2e).
+- **Parcours complet** : Playwright (`frontend/e2e/*.e2e.ts`), contre le front en mode mock (port 4300), sur un profil ordinateur et un profil téléphone, avec contrôle d'accessibilité WCAG AA (axe). Sélecteurs par rôle et libellé accessibles (`getByRole`, `getByLabel`), pas par classe CSS. Premier lancement : `npx playwright install chromium`.
 - Un test doit échouer si le comportement qu'il décrit est cassé. Testez les cas limites du domaine : jeton expiré, double signature, autre promo, non connecté, fuseau horaire (`Europe/Paris` vs UTC).
 
 ### Sécurité (non négociable)
