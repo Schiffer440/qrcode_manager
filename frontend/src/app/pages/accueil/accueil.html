@@ -1,0 +1,121 @@
+<app-entete />
+
+<main class="accueil">
+  <h1 class="accueil__salut">Bonjour {{ compte.prenom }}</h1>
+  <p class="accueil__date">{{ aujourdhui }}</p>
+
+  @if (compte.role === 'ETUDIANT') {
+    <div class="signatures" role="status">
+      @if (confirmation(); as message) {
+        <p class="signatures__confirmation">{{ message }}</p>
+      }
+    </div>
+    @for (demande of demandesReportees(); track demande.cours.id) {
+      <div class="signatures__rappel">
+        <p>Votre signature est attendue pour {{ demande.cours.intitule }}.</p>
+        <button type="button" class="bouton bouton--principal" (click)="signerMaintenant(demande)">
+          Signer maintenant
+        </button>
+      </div>
+    }
+    @if (demandeOuverte(); as demande) {
+      <app-fenetre-signature
+        [demande]="demande"
+        (signee)="signee(demande, $event)"
+        (reportee)="reporter(demande)"
+      />
+    }
+  }
+
+  @if (aDesCours) {
+    <section class="cours" aria-labelledby="cours-titre">
+      <div class="cours__entete">
+        <h2 id="cours-titre" class="cours__titre">
+          {{
+            compte.role === 'PROF' ? 'Vos cours du jour' : "Les cours de votre promo aujourd'hui"
+          }}
+        </h2>
+        @if (demo && compte.role === 'PROF') {
+          <button
+            type="button"
+            class="bouton bouton--lien"
+            [disabled]="creationEnCours()"
+            (click)="creerCoursDeTest()"
+          >
+            {{ creationEnCours() ? 'Création…' : 'Créer un cours de test' }}
+          </button>
+        }
+      </div>
+      @if (erreurCreation(); as message) {
+        <p class="cours__message" role="alert">{{ message }}</p>
+      }
+
+      <div aria-live="polite">
+        @switch (chargement().etat) {
+          @case ('chargement') {
+            <p class="cours__message">Chargement des cours…</p>
+          }
+          @case ('erreur') {
+            <div class="cours__message">
+              <p>Les cours n'ont pas pu être chargés.</p>
+              <button type="button" class="bouton bouton--lien" (click)="chargerCours()">
+                Réessayer
+              </button>
+            </div>
+          }
+        }
+      </div>
+
+      @if (chargement(); as c) {
+        @if (c.etat === 'pret') {
+          @if (c.cours.length === 0) {
+            <p class="cours__message">Aucun cours aujourd'hui.</p>
+          } @else {
+            <ol class="cours__liste">
+              @for (cours of c.cours; track cours.id) {
+                <li class="cours__ligne">
+                  <p class="cours__horaire">
+                    <span>{{ heure(cours.debut) }}</span>
+                    <span class="cours__fin"
+                      ><span class="lecteur-seulement">à </span>{{ heure(cours.fin) }}</span
+                    >
+                  </p>
+                  <div>
+                    <h3 class="cours__intitule">
+                      @if (compte.role === 'PROF') {
+                        <a class="cours__lien" [routerLink]="['/cours', cours.id]">{{
+                          cours.intitule
+                        }}</a>
+                      } @else {
+                        {{ cours.intitule }}
+                      }
+                    </h3>
+                    <p class="cours__detail">
+                      Salle {{ cours.salle.numero }}, {{ cours.promotion.nom }}
+                    </p>
+                  </div>
+                  @if (compte.role === 'PROF') {
+                    @if (etatFeuille(cours); as etat) {
+                      <p class="cours__etat" [class.cours__etat--actif]="etat.actif">
+                        {{ etat.libelle }}
+                      </p>
+                    }
+                  }
+                </li>
+              }
+            </ol>
+          }
+        }
+      }
+
+      @if (compte.role === 'ETUDIANT') {
+        <p class="cours__astuce">
+          Quand votre formateur vous aura noté présent et demandera les signatures, une fenêtre
+          s'ouvrira ici pour signer.
+        </p>
+      }
+    </section>
+  } @else {
+    <p class="accueil__vide">L'espace administration n'est pas encore disponible.</p>
+  }
+</main>

@@ -1,0 +1,129 @@
+<main class="connexion">
+  <section class="manifeste" aria-labelledby="manifeste-titre">
+    <p class="marque">Émargement</p>
+
+    <div class="manifeste__corps">
+      <p id="manifeste-titre" class="manifeste__titre">
+        <span class="manifeste__present">Présent,</span>
+        <span class="manifeste__signe">
+          signé.
+          <!-- Trait de signature, dessiné une fois au chargement. Purement décoratif. -->
+          <svg class="manifeste__trait" viewBox="0 0 430 100" aria-hidden="true" focusable="false">
+            <path
+              pathLength="1"
+              d="M6 62 C 28 22, 58 12, 68 40 S 56 92, 88 72 S 138 8, 158 40 S 168 84, 198 62 S 252 26, 296 44 S 372 74, 424 28"
+            />
+          </svg>
+        </span>
+      </p>
+      <p class="manifeste__texte">
+        La feuille d'émargement du centre de formation&nbsp;: le formateur ouvre l'émargement, vous
+        signez depuis votre téléphone.
+      </p>
+    </div>
+  </section>
+
+  <section class="panneau" aria-labelledby="connexion-titre">
+    <div class="panneau__contenu">
+      <h1 id="connexion-titre" class="panneau__titre">Connexion</h1>
+      <p class="panneau__aide">Utilisez l'adresse mail fournie par le centre de formation.</p>
+
+      <form class="formulaire" [formGroup]="formulaire" (ngSubmit)="seConnecter()" novalidate>
+        <div class="champ">
+          <label class="champ__libelle" for="mail">Adresse mail</label>
+          <input
+            #champMail
+            id="mail"
+            class="champ__saisie"
+            type="email"
+            formControlName="mail"
+            autocomplete="username"
+            inputmode="email"
+            spellcheck="false"
+            autocapitalize="none"
+            [attr.aria-invalid]="erreurMail() ? 'true' : null"
+            [attr.aria-describedby]="erreurMail() ? 'mail-erreur' : null"
+          />
+          @if (erreurMail(); as message) {
+            <p id="mail-erreur" class="champ__erreur">{{ message }}</p>
+          }
+        </div>
+
+        <div class="champ">
+          <label class="champ__libelle" for="mot-de-passe">Mot de passe</label>
+          <div class="mot-de-passe">
+            <input
+              #champMotDePasse
+              id="mot-de-passe"
+              class="champ__saisie"
+              [type]="motDePasseVisible() ? 'text' : 'password'"
+              formControlName="motDePasse"
+              autocomplete="current-password"
+              [attr.aria-invalid]="erreurMotDePasse() ? 'true' : null"
+              [attr.aria-describedby]="erreurMotDePasse() ? 'mot-de-passe-erreur' : null"
+            />
+            <button
+              type="button"
+              class="mot-de-passe__bascule"
+              [attr.aria-pressed]="motDePasseVisible()"
+              aria-controls="mot-de-passe"
+              (click)="basculerMotDePasse()"
+            >
+              {{ motDePasseVisible() ? 'Masquer' : 'Afficher' }}
+            </button>
+          </div>
+          @if (erreurMotDePasse(); as message) {
+            <p id="mot-de-passe-erreur" class="champ__erreur">{{ message }}</p>
+          }
+        </div>
+
+        <!-- Toujours présent dans le DOM pour que l'annonce soit lue quand le message apparaît. -->
+        <div class="formulaire__alerte" role="alert">
+          @if (erreurServeur(); as message) {
+            <p>{{ message }}</p>
+          }
+        </div>
+
+        <button
+          type="submit"
+          class="bouton bouton--principal formulaire__envoi"
+          [disabled]="envoiEnCours()"
+        >
+          {{ envoiEnCours() ? 'Connexion…' : 'Se connecter' }}
+        </button>
+      </form>
+
+      @if (demo) {
+        <section class="demo" aria-labelledby="demo-titre">
+          <h2 id="demo-titre" class="demo__titre">Comptes de démo</h2>
+          <p class="demo__aide">
+            Données factices du mode démo. Choisissez un compte pour remplir le formulaire, puis
+            connectez-vous.
+          </p>
+          <ul class="demo__liste">
+            @for (compte of demo.comptes; track compte.mail) {
+              <li>
+                <button type="button" class="demo__compte" (click)="remplir(compte)">
+                  <span class="demo__nom">{{ compte.nom }}</span>
+                  <span class="demo__detail"
+                    >{{ libelleRole[compte.role] }}, {{ compte.mail }}</span
+                  >
+                </button>
+              </li>
+            }
+          </ul>
+          <div class="demo__reinitialiser">
+            <button type="button" class="bouton bouton--lien" (click)="reinitialiserDemo()">
+              Réinitialiser les données de démo
+            </button>
+            <p role="status">
+              @if (donneesReinitialisees()) {
+                Données remises à zéro dans tous les onglets.
+              }
+            </p>
+          </div>
+        </section>
+      }
+    </div>
+  </section>
+</main>
