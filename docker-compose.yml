@@ -1,0 +1,83 @@
+# Environnement de développement complet : `docker compose up --watch`
+#   front   → http://localhost:4200
+#   API     → http://localhost:8080/api
+#   Mailpit → http://localhost:8025 (emails interceptés, remplace Brevo en local)
+name: emargement
+
+services:
+  db:
+    # Même version majeure que Supabase (PostgreSQL 17), utilisé en déploiement.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-emargement}
+      POSTGRES_USER: ${POSTGRES_USER:-emargement}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-emargement}
+      TZ: Europe/Paris
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.30
+    ports:
+      - "8025:8025" # interface web
+      - "1025:1025" # SMTP
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-emargement}
+      DB_USER: ${POSTGRES_USER:-emargement}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-emargement}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      TZ: Europe/Paris
+      # En local seulement : migrations de structure + données de démo (mêmes comptes que les mocks).
+      FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/demo
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # bash (et non sh/dash) : seul bash sait ouvrir /dev/tcp, l'image n'a ni curl ni wget.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /api/actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 10
+    develop:
+      watch:
+        # Toute modification du code Java reconstruit et relance le back.
+        - path: ./backend/src
+          action: rebuild
+        - path: ./backend/pom.xml
+          action: rebuild
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8080
+      NG_CONFIGURATION: ${NG_CONFIGURATION:-development}
+    ports:
+      - "4200:4200"
+    depends_on:
+      backend:
+        condition: service_healthy
+    develop:
+      watch:
+        # Les sources sont synchronisées dans le conteneur : le serveur Angular recharge à chaud.
+        - path: ./frontend/src
+          target: /app/src
+          action: sync
+        - path: ./frontend/package.json
+          action: rebuild
+
+volumes:
+  db-data:

@@ -1,0 +1,198 @@
+<app-entete />
+
+<main class="feuille">
+  <a class="feuille__retour" routerLink="/">Retour à mes cours</a>
+
+  @switch (chargement().etat) {
+    @case ('chargement') {
+      <p class="feuille__message" aria-live="polite">Chargement de la feuille d'émargement…</p>
+    }
+    @case ('erreur') {
+      <div class="feuille__message" role="alert">
+        <p>{{ $any(chargement()).message }}</p>
+        <button type="button" class="bouton bouton--lien" (click)="charger()">Réessayer</button>
+      </div>
+    }
+  }
+
+  @if (chargement().etat === 'pret') {
+    @if (cours(); as c) {
+      <h1 class="feuille__titre">{{ c.intitule }}</h1>
+      <p class="feuille__infos">
+        {{ jour(c.debut) }}, de {{ heure(c.debut) }} à {{ heure(c.fin) }}. Salle
+        {{ c.salle.numero }}, {{ c.promotion.nom }}.
+      </p>
+
+      <!-- Les étapes sont réellement une séquence : la numérotation porte l'information. -->
+      <ol class="etapes" aria-label="Étapes de la feuille d'émargement">
+        <li [attr.aria-current]="etape() === 'fermee' || etape() === 'pointage' ? 'step' : null">
+          Pointer les présents
+        </li>
+        <li [attr.aria-current]="etape() === 'signature' ? 'step' : null">
+          Recueillir les signatures
+        </li>
+        <li [attr.aria-current]="etape() === 'validee' ? 'step' : null">Valider la feuille</li>
+      </ol>
+
+      <div role="alert">
+        @if (erreur(); as message) {
+          <p class="feuille__erreur">{{ message }}</p>
+        }
+      </div>
+
+      @if (etape() === 'fermee') {
+        <section class="action">
+          @if (c.emargementOuvertLe) {
+            <p>La feuille est fermée : ni pointage ni signature pour l'instant.</p>
+          } @else {
+            <p>
+              En ouvrant la feuille, tous les élèves de {{ c.promotion.nom }} y sont notés absents.
+              Cochez ensuite ceux qui sont présents en salle.
+            </p>
+          }
+          <button
+            type="button"
+            class="bouton bouton--principal"
+            [disabled]="actionEnCours()"
+            (click)="ouvrir()"
+          >
+            {{ c.emargementOuvertLe ? 'Rouvrir la feuille' : "Ouvrir la feuille d'émargement" }}
+          </button>
+        </section>
+      } @else {
+        <p class="feuille__compte" aria-live="polite">{{ resume() }}</p>
+
+        <table class="liste">
+          <caption class="lecteur-seulement">
+            Feuille d'émargement de
+            {{
+              c.intitule
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Élève</th>
+              <th scope="col">Présence</th>
+              <th scope="col">Signature</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (ligne of lignes(); track ligne.id) {
+              <tr [class.liste__ligne--absente]="ligne.statut === 'ABSENT'">
+                <th scope="row" class="liste__eleve">
+                  {{ ligne.etudiant.prenom }} {{ ligne.etudiant.nom }}
+                </th>
+                <td>
+                  @if (etape() === 'validee') {
+                    {{ ligne.statut === 'PRESENT' ? 'Présent' : 'Absent' }}
+                  } @else {
+                    <label class="presence">
+                      <input
+                        type="checkbox"
+                        [checked]="ligne.statut === 'PRESENT'"
+                        [disabled]="
+                          !!ligne.signeLe || pointagesEnCours().has(ligne.id) || actionEnCours()
+                        "
+                        [attr.aria-label]="
+                          ligne.etudiant.prenom + ' ' + ligne.etudiant.nom + ' présent'
+                        "
+                        (change)="pointer(ligne, $any($event.target).checked)"
+                      />
+                      <span aria-hidden="true">Présent</span>
+                    </label>
+                  }
+                </td>
+                <td>
+                  @if (ligne.signeLe && ligne.signature) {
+                    <div class="liste__signature">
+                      <app-apercu-signature
+                        [trace]="ligne.signature"
+                        [libelle]="
+                          'Signature de ' + ligne.etudiant.prenom + ' ' + ligne.etudiant.nom
+                        "
+                      />
+                      <span>Signé à {{ heure(ligne.signeLe) }}</span>
+                    </div>
+                  } @else if (ligne.statut === 'PRESENT' && etape() === 'signature') {
+                    <span class="liste__attente">En attente</span>
+                  } @else {
+                    <span class="liste__vide" aria-label="Aucune signature">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+
+        @switch (etape()) {
+          @case ('pointage') {
+            <section class="action">
+              <p>
+                Une fois les présents cochés, envoyez-leur la demande : une fenêtre de signature
+                s'ouvrira dans leur application. Les élèves notés absents ne peuvent pas signer.
+              </p>
+              <button
+                type="button"
+                class="bouton bouton--principal"
+                [disabled]="occupe()"
+                (click)="demanderSignatures()"
+              >
+                Demander la signature aux présents
+              </button>
+            </section>
+          }
+          @case ('signature') {
+            <section class="action">
+              <p>
+                Les signatures apparaissent ici en direct. Un élève coché maintenant peut encore
+                signer. Quand tout le monde a signé, validez la feuille.
+              </p>
+              @if (!confirmationValidation()) {
+                <button
+                  type="button"
+                  class="bouton bouton--principal"
+                  [disabled]="occupe()"
+                  (click)="confirmationValidation.set(true)"
+                >
+                  Valider la feuille
+                </button>
+              } @else {
+                <div class="confirmation" role="group" aria-labelledby="confirmation-titre">
+                  <p id="confirmation-titre" class="confirmation__titre">
+                    Valider la feuille ? Elle ne pourra plus être modifiée.
+                  </p>
+                  @if (avertissementValidation(); as avertissement) {
+                    <p>{{ avertissement }}</p>
+                  }
+                  <div class="confirmation__actions">
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      (click)="confirmationValidation.set(false)"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      class="bouton bouton--principal"
+                      [disabled]="occupe()"
+                      (click)="valider()"
+                    >
+                      Confirmer la validation
+                    </button>
+                  </div>
+                </div>
+              }
+            </section>
+          }
+          @case ('validee') {
+            <p class="action action--terminee">
+              Feuille validée le {{ jour(c.feuilleValideeLe!) }} à {{ heure(c.feuilleValideeLe!) }}.
+              Elle fait foi et ne peut plus être modifiée.
+            </p>
+          }
+        }
+      }
+    }
+  }
+</main>

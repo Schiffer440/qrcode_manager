@@ -1,0 +1,192 @@
+/*
+ * Styles globaux : variables de design et éléments partagés (champs, boutons).
+ * Les styles propres à une page restent dans le .scss de son composant.
+ *
+ * Direction : une feuille d'émargement. Papier gris chaud, encre bleu stylo,
+ * et un seul accent orange : le trait de signature, repris sur le bouton d'action.
+ * Polices auto-hébergées (Fontsource, déclarées dans angular.json) : aucun appel à un service tiers.
+ */
+
+:root {
+  --papier: #e6e4dc;
+  --feuille: #f7f6f1;
+  --encre: #1c2259;
+  --encre-douce: #4e5379;
+  --filet: color-mix(in srgb, var(--encre) 16%, transparent);
+  --trait: #ff5b24;
+  /* Survol : plus clair, pas plus foncé, pour garder le contraste du texte en encre (5,7:1 contre 3,8:1). */
+  --trait-survol: #ff7a4d;
+  --erreur: #b42318;
+
+  --police-titre: 'Newsreader Variable', Georgia, serif;
+  --police-texte: 'Hanken Grotesk Variable', system-ui, sans-serif;
+
+  /* Échelle typographique de rapport 1,25 à partir de 17 px (lisible sur téléphone). */
+  --texte-s: 0.875rem;
+  --texte-m: 1.0625rem;
+  --texte-l: 1.33rem;
+  --texte-xl: 1.66rem;
+  --texte-2xl: 2.07rem;
+
+  --rayon: 10px;
+  --duree: 180ms;
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--papier);
+  color: var(--encre);
+  font-family: var(--police-texte);
+  font-size: var(--texte-m);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+/* Focus clavier toujours visible, en encre (contraste élevé sur le papier comme sur l'orange). */
+:focus-visible {
+  outline: 3px solid var(--encre);
+  outline-offset: 3px;
+}
+
+/* Masqué à l'écran, lu par les lecteurs d'écran. */
+.lecteur-seulement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Champs de formulaire ---- */
+
+.champ {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.champ__libelle {
+  font-weight: 600;
+}
+
+.champ__saisie {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 0.875rem;
+  border: 1.5px solid var(--encre-douce);
+  border-radius: var(--rayon);
+  background: var(--feuille);
+  /* 17 px : au-dessous de 16 px, Safari iOS zoome sur le champ. */
+  font-size: var(--texte-m);
+  transition: border-color var(--duree);
+
+  &:hover {
+    border-color: var(--encre);
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--erreur);
+  }
+}
+
+.champ__erreur {
+  color: var(--erreur);
+  font-size: var(--texte-s);
+  font-weight: 500;
+}
+
+/* ---- Boutons ---- */
+
+.bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.625rem 1.5rem;
+  border: 0;
+  border-radius: var(--rayon);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color var(--duree),
+    transform var(--duree);
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+}
+
+/* Action principale : l'orange du trait de signature, texte en encre (contraste 5:1). */
+.bouton--principal {
+  background: var(--trait);
+  color: var(--encre);
+
+  &:hover:not(:disabled) {
+    background: var(--trait-survol);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+/* Action secondaire : texte souligné, sans fond. */
+.bouton--lien {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.25rem;
+  background: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+
+  &:hover {
+    text-decoration-color: var(--trait);
+  }
+}
+
+/* Nom de l'application, en haut des pages. */
+.marque {
+  font-family: var(--police-titre);
+  font-style: italic;
+  font-size: var(--texte-xl);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
