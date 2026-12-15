@@ -35,6 +35,9 @@ services:
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-emargement}
       DB_USER: ${POSTGRES_USER:-emargement}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-emargement}
+      # Secret de signature des jetons (ADR 0011). La valeur par défaut ne sert qu'en local :
+      # ce fichier n'est jamais utilisé pour le déploiement, qui doit définir son propre secret.
+      JWT_SECRET: ${JWT_SECRET:-secret-de-dev-local-uniquement-ne-jamais-deployer}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       TZ: Europe/Paris
