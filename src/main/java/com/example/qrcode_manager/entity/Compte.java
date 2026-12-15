@@ -21,7 +21,7 @@ public class Compte {
     @Column(name = "mail", nullable = false, unique = true)
     private String mail;
 
-    // La colonne existante s'appelle "mdp". Elle doit contenir un hash BCrypt, jamais le mot de passe en clair.
+    // La colonne existante s'appelle "mdp". Elle reçoit la valeur préparée par le frontend.
     @Column(name = "mdp", nullable = false)
     private String passwordHash;
 

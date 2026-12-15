@@ -5,7 +5,6 @@ import com.example.qrcode_manager.dto.CompteResponse;
 import com.example.qrcode_manager.entity.Compte;
 import com.example.qrcode_manager.repository.CompteRepository;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -14,11 +13,8 @@ import java.util.List;
 @Service
 public class CompteService {
     private final CompteRepository repository;
-    private final PasswordEncoder passwordEncoder;
-
-    public CompteService(CompteRepository repository, PasswordEncoder passwordEncoder) {
+    public CompteService(CompteRepository repository) {
         this.repository = repository;
-        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional
@@ -31,7 +27,8 @@ public class CompteService {
         compte.setNom(request.nom().trim());
         compte.setPrenom(request.prenom().trim());
         compte.setMail(request.mail().trim().toLowerCase());
-        compte.setPasswordHash(passwordEncoder.encode(request.motDePasse()));
+        // La valeur reçue est stockée telle quelle (le front envoie déjà sa valeur hachée).
+        compte.setPasswordHash(request.motDePasse());
         return toResponse(repository.save(compte));
     }
 
