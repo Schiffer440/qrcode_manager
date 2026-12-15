@@ -1,0 +1,17 @@
+# En-têtes de sécurité servis par Netlify (format « _headers », copié tel quel dans le build).
+#
+# Content-Security-Policy : seul le code de l'application s'exécute. Une faille XSS future ne
+# pourrait ni charger un script tiers ni envoyer de données ailleurs (le jeton est en localStorage).
+#   - script-src 'self' : aucun script en ligne ; d'où "inlineCritical": false dans angular.json
+#     (le CSS critique en ligne d'Angular ajoute un petit script qui serait bloqué).
+#   - style-src 'unsafe-inline' : Angular insère les styles des composants en balises <style>.
+#   - connect-src 'self' : l'API est appelée sur le même domaine (/api). Si elle est servie
+#     depuis un autre domaine, l'ajouter ici.
+# Permissions-Policy : le QR code est scanné avec l'appareil photo natif (ADR 0005), le site
+# n'a besoin ni de la caméra, ni du micro, ni de la position.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
