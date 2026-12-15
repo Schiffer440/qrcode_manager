@@ -1,0 +1,225 @@
+/* Écran partagé : manifeste à gauche (papier), formulaire à droite (feuille). Empilé sur téléphone. */
+
+.connexion {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(24rem, 2fr);
+  min-height: 100dvh;
+}
+
+.manifeste {
+  /* Le manifeste reste à l'écran pendant que le panneau de droite défile (comptes de démo). */
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3rem;
+  padding: clamp(1.5rem, 4vw, 3.5rem);
+}
+
+.manifeste__titre {
+  display: flex;
+  flex-direction: column;
+  font-size: clamp(3.25rem, 11.5vw, 12rem);
+  line-height: 0.88;
+}
+
+.manifeste__present {
+  font-family: var(--police-titre);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+.manifeste__signe {
+  position: relative;
+  width: fit-content;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+
+.manifeste__trait {
+  position: absolute;
+  left: -4%;
+  bottom: -0.32em;
+  width: 108%;
+  height: 0.5em;
+  overflow: visible;
+
+  path {
+    fill: none;
+    stroke: var(--trait);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: signer 1.4s cubic-bezier(0.65, 0, 0.35, 1) 0.35s forwards;
+  }
+}
+
+@keyframes signer {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.manifeste__texte {
+  max-width: 34ch;
+  margin-top: 2.75rem;
+  color: var(--encre-douce);
+  font-size: var(--texte-l);
+  line-height: 1.45;
+}
+
+.panneau {
+  display: grid;
+  align-items: center;
+  padding: clamp(1.5rem, 4vw, 3.5rem);
+  background: var(--feuille);
+  border-left: 1px solid var(--filet);
+}
+
+.panneau__contenu {
+  width: 100%;
+  max-width: 24rem;
+}
+
+.panneau__titre {
+  font-size: var(--texte-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.panneau__aide {
+  margin-top: 0.5rem;
+  color: var(--encre-douce);
+}
+
+.formulaire {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 2rem;
+}
+
+.mot-de-passe {
+  position: relative;
+
+  .champ__saisie {
+    padding-right: 6rem;
+  }
+}
+
+.mot-de-passe__bascule {
+  position: absolute;
+  inset: 0.25rem 0.25rem 0.25rem auto;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: calc(var(--rayon) - 4px);
+  background: none;
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--encre);
+    background: var(--filet);
+  }
+}
+
+.formulaire__alerte p {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--erreur);
+  background: color-mix(in srgb, var(--erreur) 8%, var(--feuille));
+  color: var(--erreur);
+  font-weight: 600;
+}
+
+.formulaire__envoi {
+  width: 100%;
+}
+
+.demo {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--filet);
+}
+
+.demo__titre {
+  font-size: var(--texte-m);
+  font-weight: 700;
+}
+
+.demo__aide {
+  margin-top: 0.25rem;
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+}
+
+.demo__liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.25rem 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo__compte {
+  display: grid;
+  width: 100%;
+  padding: 0.625rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--trait) 12%, transparent);
+  }
+}
+
+.demo__reinitialiser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  margin-top: 1rem;
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+}
+
+.demo__nom {
+  font-weight: 600;
+}
+
+.demo__detail {
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+}
+
+@media (max-width: 56rem) {
+  .connexion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manifeste {
+    position: static;
+    height: auto;
+    gap: 1.75rem;
+  }
+
+  .manifeste__texte {
+    margin-top: 1.75rem;
+    font-size: var(--texte-m);
+  }
+
+  .panneau {
+    align-items: start;
+    border-left: 0;
+    border-top: 1px solid var(--filet);
+  }
+}

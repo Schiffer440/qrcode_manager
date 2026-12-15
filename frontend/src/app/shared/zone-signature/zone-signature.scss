@@ -1,0 +1,43 @@
+:host {
+  display: block;
+}
+
+.zone {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border: 1.5px dashed var(--encre-douce);
+  border-radius: var(--rayon);
+  background: #fff;
+  cursor: crosshair;
+  /* Sans ceci, le doigt fait défiler la page au lieu de tracer. */
+  touch-action: none;
+  user-select: none;
+}
+
+.zone__ligne {
+  stroke: var(--filet);
+  stroke-width: 2;
+}
+
+.zone__trace {
+  fill: none;
+  stroke: var(--encre);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.zone__pied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  min-height: 2.75rem;
+}
+
+.zone__aide {
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+}

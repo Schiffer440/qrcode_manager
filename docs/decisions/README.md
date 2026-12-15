@@ -8,9 +8,12 @@ Une fiche par décision technique importante. Elles servent à garder la trace d
 | [0002](0002-angular-spring.md) | Angular pour le front, Spring Boot pour le back | Acceptée |
 | [0003](0003-postgres-local-supabase-deploiement.md) | PostgreSQL local en dev, Supabase en déploiement | Proposée |
 | [0004](0004-mocks-msw-contrat-partage.md) | Mocks MSW et contrat d'API partagé | Acceptée |
-| [0005](0005-qr-tournant-intention-signature.md) | QR code tournant et intention de signature | Proposée |
+| [0005](0005-qr-tournant-intention-signature.md) | QR code tournant et intention de signature | Remplacée en partie par 0009 |
 | [0006](0006-environnement-docker-compose.md) | Environnement de dev Docker Compose | Acceptée |
-| [0007](0007-feuille-emargement-figee.md) | Feuille d'émargement figée à l'ouverture | Proposée |
+| [0007](0007-feuille-emargement-figee.md) | Feuille d'émargement figée à l'ouverture | Remplacée par 0008 |
+| [0008](0008-schema-equipe-statut-deduit.md) | Schéma de l'équipe : statut déduit de l'heure de scan | Proposée |
+| [0009](0009-signature-depuis-l-app.md) | Signature depuis l'app, présence confirmée par le formateur | Proposée |
+| [0010](0010-migrations-flyway-import-supabase.md) | Migrations Flyway, schéma initial importé de Supabase | Proposée |
 
 **Statuts** : Proposée (en discussion) → Acceptée → éventuellement Remplacée (par une nouvelle fiche, qu'on référence).
 

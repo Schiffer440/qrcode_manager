@@ -54,6 +54,18 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Migrations du schéma (src/main/resources/db/migration), appliquées au démarrage :
+		     même historique en local (PostgreSQL Docker) et en déploiement (Supabase). ADR 0010. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-flyway</artifactId>
+		</dependency>
+		<!-- Depuis Flyway 10, chaque base a son module ; version gérée par Spring Boot. -->
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
+
 		<!-- Tests JPA -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

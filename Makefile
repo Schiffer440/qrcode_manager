@@ -4,12 +4,13 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup check up dev down restart stop ps logs build rebuild reset \
         mock db db-shell mail sh-back sh-front \
-        front-install front-start front-mock front-test front-build \
+        front-install front-start front-mock front-test front-e2e front-build \
         back-run back-test back-build test
 
 COMPOSE := docker compose
 FRONT   := frontend
 BACK    := backend
+MIGRATION_V1 := $(BACK)/src/main/resources/db/migration/V1__schema_supabase.sql
 s       ?=
 
 # ---------------------------------------------------------------------------
@@ -90,6 +91,17 @@ mock: ## Lance uniquement le front, branché sur les mocks MSW (sans back)
 db: ## Lance uniquement la base PostgreSQL (pour un back lancé hors Docker)
 	$(COMPOSE) up -d db
 
+db-import-supabase: ## Importe la structure de la base Supabase (SUPABASE_DB_URL dans .env) en migration V1
+	@if [ -f $(MIGRATION_V1) ] && [ "$(FORCE)" != "1" ]; then \
+	  echo "✘ $(MIGRATION_V1) existe déjà. Une migration appliquée ne se modifie plus :"; \
+	  echo "  écrivez une nouvelle migration (V2...), ou relancez avec FORCE=1 si V1 n'a encore été appliquée nulle part."; \
+	  exit 1; \
+	fi
+	./scripts/importer-schema-supabase.sh $(MIGRATION_V1)
+
+db-reimport-supabase: ## Réimporte la structure Supabase dans V1 et remet à zéro la base locale (conception uniquement)
+	FORCE=$(FORCE) ./scripts/reimporter-schema-supabase.sh $(MIGRATION_V1)
+
 db-shell: ## Ouvre psql dans la base locale
 	$(COMPOSE) exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
@@ -117,6 +129,9 @@ front-mock: ## Serveur de dev avec les mocks MSW (aucun back nécessaire)
 
 front-test: ## Lance les tests Vitest du front (une fois)
 	cd $(FRONT) && npm run test:ci
+
+front-e2e: ## Tests e2e Playwright (navigateur, front en mode mock sur :4300)
+	cd $(FRONT) && npm run e2e
 
 front-build: ## Build de production du front
 	cd $(FRONT) && npm run build

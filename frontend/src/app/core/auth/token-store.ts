@@ -1,19 +1,25 @@
 import { Injectable } from '@angular/core';
+import { environment } from '../../../environments/environment';
 
 const CLE = 'emargement.token';
 
-/** Stockage du jeton d'authentification renvoyé par POST /api/auth/login. */
+/**
+ * Stockage du jeton d'authentification renvoyé par POST /api/auth/login.
+ * localStorage par défaut ; sessionStorage (un jeton par onglet) en mode mock, voir environment.ts.
+ */
 @Injectable({ providedIn: 'root' })
 export class TokenStore {
+  private readonly stockage: Storage = environment.jetonParOnglet ? sessionStorage : localStorage;
+
   get(): string | null {
-    return localStorage.getItem(CLE);
+    return this.stockage.getItem(CLE);
   }
 
   set(token: string): void {
-    localStorage.setItem(CLE, token);
+    this.stockage.setItem(CLE, token);
   }
 
   clear(): void {
-    localStorage.removeItem(CLE);
+    this.stockage.removeItem(CLE);
   }
 }

@@ -1,6 +1,6 @@
 # 0005 — QR code tournant et intention de signature
 
-- **Statut** : Proposée
+- **Statut** : Remplacée en partie par [0009](0009-signature-depuis-l-app.md) (signature possible sans scan)
 - **Date** : 2026-12-15
 
 ## Contexte
