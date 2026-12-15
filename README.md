@@ -79,6 +79,26 @@ Le serveur de test démarre tout seul sur le port 4300. En cas d'échec, traces 
 - **Tests** : les mêmes handlers servent aux tests Vitest (`src/test-setup.ts`). Une requête non mockée fait échouer le test. Pour simuler un cas particulier dans un seul test : `server.use(http.get('/api/...', () => ...))`.
 - **Production** : MSW n'est jamais inclus dans le build. `src/mocks/demarrer.ts` n'est remplacé par sa version mock qu'en configuration `mock`.
 
+## Base de données : migrations et import depuis Supabase
+
+Le schéma est créé par les migrations Flyway du back (`backend/src/main/resources/db/migration`), appliquées au démarrage : `make dev` prépare la base locale tout seul. Voir l'[ADR 0010](docs/decisions/0010-migrations-flyway-import-supabase.md).
+
+La structure construite dans Supabase s'importe **une seule fois** en migration `V1` :
+
+1. Dashboard Supabase → bouton **Connect** → **Session pooler** : copier la chaîne de connexion et remplacer `[YOUR-PASSWORD]` (caractères spéciaux encodés : `@` → `%40`, `!` → `%21`…).
+2. L'ajouter dans `.env` (jamais commité) : `SUPABASE_DB_URL=postgresql://postgres.<ref>:<mot-de-passe>@<hôte>:5432/postgres`
+3. `make db-import-supabase` : exporte la structure (sans les données), la nettoie, la vérifie sur une base vierge et l'écrit dans `V1__schema_supabase.sql`.
+
+**Tant que le schéma est encore en conception** (V1 pas encore sur `develop` ni `main`), une modification faite dans le dashboard se récupère avec :
+
+```bash
+make db-reimport-supabase   # réimporte V1, affiche ce qui a changé, puis remet à zéro la base LOCALE (après confirmation)
+```
+
+La remise à zéro est nécessaire : Flyway refuse de démarrer si une migration déjà appliquée a changé. Seule la base locale est touchée, jamais Supabase.
+
+**Une fois V1 partagée** (sur `develop` ou `main`), la commande refuse : toute évolution devient une nouvelle migration (V2, V3…) relue en PR, et plus aucune modification de structure ne se fait dans le dashboard.
+
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md) : conventions de l'équipe (Git, contrat d'API, tests, sécurité), lisibles aussi par les agents IA.

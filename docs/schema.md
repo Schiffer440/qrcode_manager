@@ -1,6 +1,6 @@
 # Schéma de base de données
 
-> **Statut : schéma de l'équipe (2026-12-15), avec les ajouts minimaux nécessaires au contrat d'API.** Il servira de base à la première migration du back. Décision associée : [ADR 0008](decisions/0008-schema-equipe-statut-deduit.md).
+> **Statut : schéma de l'équipe (2026-12-15), avec les ajouts minimaux nécessaires au contrat d'API.** La structure existante est importée de Supabase en migration Flyway `V1` (`make db-import-supabase`, [ADR 0010](decisions/0010-migrations-flyway-import-supabase.md)) ; les ajouts marqués `-- ajout` ci-dessous iront dans la `V2`. Décision associée : [ADR 0008](decisions/0008-schema-equipe-statut-deduit.md).
 
 ## Exigence principale
 

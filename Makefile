@@ -10,6 +10,7 @@
 COMPOSE := docker compose
 FRONT   := frontend
 BACK    := backend
+MIGRATION_V1 := $(BACK)/src/main/resources/db/migration/V1__schema_supabase.sql
 s       ?=
 
 # ---------------------------------------------------------------------------
@@ -89,6 +90,17 @@ mock: ## Lance uniquement le front, branché sur les mocks MSW (sans back)
 
 db: ## Lance uniquement la base PostgreSQL (pour un back lancé hors Docker)
 	$(COMPOSE) up -d db
+
+db-import-supabase: ## Importe la structure de la base Supabase (SUPABASE_DB_URL dans .env) en migration V1
+	@if [ -f $(MIGRATION_V1) ] && [ "$(FORCE)" != "1" ]; then \
+	  echo "✘ $(MIGRATION_V1) existe déjà. Une migration appliquée ne se modifie plus :"; \
+	  echo "  écrivez une nouvelle migration (V2...), ou relancez avec FORCE=1 si V1 n'a encore été appliquée nulle part."; \
+	  exit 1; \
+	fi
+	./scripts/importer-schema-supabase.sh $(MIGRATION_V1)
+
+db-reimport-supabase: ## Réimporte la structure Supabase dans V1 et remet à zéro la base locale (conception uniquement)
+	FORCE=$(FORCE) ./scripts/reimporter-schema-supabase.sh $(MIGRATION_V1)
 
 db-shell: ## Ouvre psql dans la base locale
 	$(COMPOSE) exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'

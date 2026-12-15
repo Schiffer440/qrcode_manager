@@ -23,6 +23,8 @@ make dev          # toute la stack, rechargement automatique
 make front-mock   # front seul sur les mocks, sans back
 make test         # tests front (Vitest) puis back (JUnit, base requise : make db)
 make front-e2e    # parcours e2e Playwright (front en mode mock, ordinateur + téléphone)
+make db-import-supabase    # une seule fois : structure Supabase → migration Flyway V1 (SUPABASE_DB_URL dans .env)
+make db-reimport-supabase  # conception seulement : réimporte V1 et remet à zéro la base locale
 ```
 
 Front : http://localhost:4200 · API : http://localhost:8080/api · Mailpit : http://localhost:8025
@@ -52,6 +54,9 @@ Front : http://localhost:4200 · API : http://localhost:8080/api · Mailpit : ht
 - Un étudiant n'accède qu'à ses propres données ; un prof qu'à ses cours.
 - Le jeton de QR code est signé côté serveur (HMAC, secret jamais exposé). Le format des mocks est volontairement prévisible : ne pas le reprendre.
 - Mots de passe hachés (BCrypt). Aucun secret dans le code : tout passe par `.env` (ignoré par git).
+
+### Base de données
+Migrations Flyway dans `backend/src/main/resources/db/migration` : le dépôt est la référence du schéma, plus de modification dans le dashboard Supabase (ADR 0010). Une migration appliquée ne se modifie jamais : on en écrit une nouvelle. Données de démo dans `db/demo`, chargées en local uniquement.
 
 ### Dates
 Stockage en `timestamptz` (UTC). « Aujourd'hui » se calcule côté back avec `ZoneId.of("Europe/Paris")`, jamais avec `current_date` en SQL.

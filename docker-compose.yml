@@ -38,6 +38,8 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       TZ: Europe/Paris
+      # En local seulement : migrations de structure + données de démo (mêmes comptes que les mocks).
+      FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/demo
     ports:
       - "8080:8080"
     depends_on:
