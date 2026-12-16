@@ -31,6 +31,9 @@ public class EmargementEleve {
     @Column(name = "signe", nullable = false)
     private Boolean signe = false;
 
+    @Column(name = "signature_path", nullable = true)
+    private String signaturePath;
+
     public EmargementEleve() {}
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
