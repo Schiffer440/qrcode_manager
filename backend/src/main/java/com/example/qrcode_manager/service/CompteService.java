@@ -1,5 +1,5 @@
 package com.example.qrcode_manager.service;
-
+import org.springframework.transaction.annotation.Transactional;
 import com.example.qrcode_manager.dto.CompteCreateRequest;
 import com.example.qrcode_manager.dto.CompteResponse;
 import com.example.qrcode_manager.entity.Compte;
@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.example.qrcode_manager.service.EmailService;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
@@ -53,10 +53,6 @@ public class CompteService {
         return toResponse(repository.save(compte));
     }
 
-        // 3. Retour du compte créé
-        return toResponse(compteEnregistre);
-    }
-
     public List<CompteResponse> findAll() {
         return repository.findAll()
                 .stream()
@@ -69,19 +65,42 @@ public class CompteService {
      *
      * @throws ResponseStatusException 409 si le mail est déjà pris, 400 si le mot de passe dépasse ce que BCrypt accepte
      */
-    @Transactional
-    public Compte creer(String role, String nom, String prenom, String mail, String motDePasse) {
+    public Compte creer(String role, String nom, String prenom,
+                        String mail, String motDePasse) {
+
         String mailNormalise = normaliserMail(mail);
+
         if (repository.existsByMailIgnoreCase(mailNormalise)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, MAIL_DEJA_UTILISE);
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "MAIL_DEJA_UTILISE"
+            );
         }
+
         Compte compte = new Compte();
         compte.setRole(role);
         compte.setNom(nom.trim());
         compte.setPrenom(prenom.trim());
         compte.setMail(mailNormalise);
         compte.setPasswordHash(hacher(motDePasse));
-        return repository.save(compte);
+
+        // Enregistrement du compte en base de données
+        Compte compteEnregistre = repository.save(compte);
+
+        // Envoi de l'email de bienvenue
+        try {
+            emailService.sendWelcomeEmail(
+                    compteEnregistre.getMail(),
+                    compteEnregistre.getPrenom()
+            );
+        } catch (Exception e) {
+            System.err.println(
+                    "Erreur lors de l'envoi de l'email de bienvenue : "
+                            + e.getMessage()
+            );
+        }
+
+        return compteEnregistre;
     }
 
     /**
@@ -91,21 +110,59 @@ public class CompteService {
      * @throws ResponseStatusException 409 si le mail est pris par un autre compte, 400 si le mot de passe est trop long
      */
     @Transactional
-    public void modifier(Compte compte, String nom, String prenom, String mail, String motDePasse) {
+    public void modifier(
+            Compte compte,
+            String nom,
+            String prenom,
+            String mail,
+            String motDePasse
+    ) {
         String mailNormalise = normaliserMail(mail);
-        if (repository.existsByMailIgnoreCaseAndIdNot(mailNormalise, compte.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, MAIL_DEJA_UTILISE);
+
+        if (repository.existsByMailIgnoreCaseAndIdNot(
+                mailNormalise, compte.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "MAIL_DEJA_UTILISE"
+            );
         }
+
         compte.setNom(nom.trim());
         compte.setPrenom(prenom.trim());
         compte.setMail(mailNormalise);
-        if (motDePasse != null) {
+
+        boolean motDePasseModifie =
+                motDePasse != null && !motDePasse.isBlank();
+
+        if (motDePasseModifie) {
             compte.setPasswordHash(hacher(motDePasse));
         }
+
+        Compte compteEnregistre = repository.save(compte);
+
+        if (motDePasseModifie) {
+            try {
+                emailService.sendPasswordResetEmail(
+                        compteEnregistre.getMail(),
+                        compteEnregistre.getPrenom()
+                );
+            } catch (Exception e) {
+                System.err.println(
+                        "Erreur lors de l'envoi de l'email : "
+                                + e.getMessage()
+                );
+            }
+        }
+    }
+    public Compte findById(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Compte introuvable"
+                ));
     }
 
     /** Vrai si le mail est déjà pris (sans tenir compte de la casse ni des espaces autour). */
-    @Transactional(readOnly = true)
     public boolean mailUtilise(String mail) {
         return repository.existsByMailIgnoreCase(normaliserMail(mail));
     }
