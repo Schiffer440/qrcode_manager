@@ -28,6 +28,9 @@ public class Cours {
     @Column(name = "jour", nullable = false)
     private LocalDate jour;
 
+    @Column(name = "nom_cours", nullable = false)
+    private NomCours nomCours;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "salle", nullable = false)
     private Salle salle;
