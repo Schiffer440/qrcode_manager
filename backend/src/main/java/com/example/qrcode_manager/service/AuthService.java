@@ -59,17 +59,20 @@ public class AuthService {
     @Transactional(readOnly = true)
     public LoginResponse connecter(LoginRequest requete) {
         String mail = requete.mail().trim().toLowerCase(Locale.ROOT);
-        limiteur.verifier(mail);
-
         Optional<Compte> compte = comptes.findByMailIgnoreCase(mail);
+
+        // Clé du limiteur : l'id du compte trouvé. PostgreSQL retrouve le même compte pour des
+        // variantes du mail (casse, « ı » pour « i »…) que Java ne normalise pas pareil ; avec le mail
+        // saisi comme clé, chaque variante aurait eu ses propres essais. Mail inconnu : la saisie.
+        String cle = compte.map(c -> "compte:" + c.getId()).orElse("mail:" + mail);
+        limiteur.tenter(cle);
+
         boolean motDePasseValide = motDePasseCorrespond(requete.motDePasse(),
             compte.map(Compte::getPasswordHash).orElse(hacheFactice));
-
         if (compte.isEmpty() || !motDePasseValide) {
-            limiteur.echec(mail);
             throw erreur(HttpStatus.UNAUTHORIZED, "Identifiants invalides", "Mail ou mot de passe incorrect");
         }
-        limiteur.succes(mail);
+        limiteur.succes(cle);
         return new LoginResponse(jetons.emettre(compte.get()), versReponse(compte.get()));
     }
 
@@ -86,12 +89,15 @@ public class AuthService {
     }
 
     /**
-     * Compare sans jamais lever d'exception : un mot de passe trop long pour BCrypt, ou un haché
-     * stocké qui n'est pas au format BCrypt (ancien mot de passe en clair), donne simplement « faux ».
+     * Compare sans jamais lever d'exception, et toujours avec un vrai calcul BCrypt : un mot de passe
+     * trop long pour BCrypt, ou un haché stocké qui n'est pas au format BCrypt (ancien mot de passe
+     * en clair), donne « faux » après une comparaison avec le haché factice. Sans elle, ces comptes
+     * répondraient beaucoup plus vite qu'un mail inconnu, ce qui révélerait qu'ils existent.
      */
     private boolean motDePasseCorrespond(String saisi, String hache) {
-        if (saisi.getBytes(StandardCharsets.UTF_8).length > TAILLE_MAX_MOT_DE_PASSE_OCTETS) {
-            passwordEncoder.matches("", hacheFactice); // même coût que les autres cas
+        boolean tropLong = saisi.getBytes(StandardCharsets.UTF_8).length > TAILLE_MAX_MOT_DE_PASSE_OCTETS;
+        if (tropLong || hache == null || !hache.startsWith("$2")) {
+            passwordEncoder.matches(tropLong ? "" : saisi, hacheFactice);
             return false;
         }
         try {

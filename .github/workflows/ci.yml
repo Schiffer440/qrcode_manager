@@ -103,6 +103,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Secret JWT propre à cette exécution (docker-compose.yml n'a pas de valeur par défaut)
+        run: |
+          secret=$(head -c 48 /dev/urandom | base64 | tr -d '\n')
+          echo "::add-mask::$secret"
+          echo "JWT_SECRET=$secret" >> "$GITHUB_ENV"
       - name: Construction des images
         run: docker compose build
       - name: Démarrage et attente des healthchecks

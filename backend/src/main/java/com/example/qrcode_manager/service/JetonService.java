@@ -5,6 +5,7 @@ import com.example.qrcode_manager.config.SecurityConfig;
 import com.example.qrcode_manager.entity.Compte;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -35,7 +36,9 @@ public class JetonService {
         Instant maintenant = clock.instant();
         JwtClaimsSet claims = JwtClaimsSet.builder()
             .subject(String.valueOf(compte.getId()))
-            .claim(SecurityConfig.CLAIM_ROLE, compte.getRole())
+            // Pour information seulement : les droits sont recalculés depuis la base à chaque requête
+            // (ConvertisseurJetonCompte), un rôle retiré prend donc effet tout de suite.
+            .claim(SecurityConfig.CLAIM_ROLE, compte.getRole().trim().toUpperCase(Locale.ROOT))
             .issuedAt(maintenant)
             .expiresAt(maintenant.plus(proprietes.duree()))
             .build();

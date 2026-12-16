@@ -10,36 +10,50 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * Limite les essais de mot de passe : après {@value #MAX_ECHECS} échecs pour un même mail,
- * la connexion est refusée (429) jusqu'à la fin d'une fenêtre de 15 minutes ouverte au premier échec.
+ * Limite les essais de connexion : {@value #MAX_TENTATIVES} tentatives par compte dans une fenêtre
+ * de 15 minutes ouverte à la première ; au-delà, refus (429) jusqu'à la fin de la fenêtre.
  * Une connexion réussie remet le compteur à zéro.
  *
- * <p>Limites assumées (ADR 0011) : compteur en mémoire, perdu au redémarrage et propre à une instance ;
- * quelques requêtes simultanées peuvent dépasser le seuil de peu. Un tiers peut aussi bloquer la
- * connexion d'un compte pendant 15 minutes en ratant exprès : c'est le prix de la protection
- * contre l'essai de mots de passe en série.
+ * <p>Ce sont les <em>tentatives</em> qui sont comptées, avant la vérification du mot de passe, en une
+ * seule opération atomique : des requêtes envoyées en même temps ne peuvent pas toutes passer le
+ * contrôle pendant que BCrypt calcule (relecture de sécurité de l'ADR 0011).
+ *
+ * <p>Limites assumées : compteur en mémoire, perdu au redémarrage et propre à une instance. Un tiers
+ * peut bloquer la connexion d'un compte pendant 15 minutes en ratant exprès : c'est le prix de la
+ * protection contre l'essai de mots de passe en série. Pas de limite par adresse IP.
  */
 @Component
 public class LimiteurTentativesConnexion {
 
-    static final int MAX_ECHECS = 5;
-    static final Duration FENETRE = Duration.ofMinutes(15);
+    public static final int MAX_TENTATIVES = 5;
+    public static final Duration FENETRE = Duration.ofMinutes(15);
     /** Au-delà, les entrées expirées sont purgées, pour que la mémoire ne grossisse pas sans fin. */
     private static final int TAILLE_AVANT_PURGE = 10_000;
 
-    private record Echecs(int nombre, Instant debut) {}
+    private record Tentatives(int nombre, Instant debut) {}
 
     private final Clock clock;
-    private final ConcurrentHashMap<String, Echecs> echecsParMail = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Tentatives> tentativesParCle = new ConcurrentHashMap<>();
 
     public LimiteurTentativesConnexion(Clock clock) {
         this.clock = clock;
     }
 
-    /** Lève une erreur 429 si ce mail a épuisé ses essais dans la fenêtre en cours. */
-    public void verifier(String mail) {
-        Echecs echecs = echecsParMail.get(mail);
-        if (echecs != null && !expire(echecs) && echecs.nombre() >= MAX_ECHECS) {
+    /**
+     * Enregistre une tentative pour cette clé, et lève une erreur 429 si elle dépasse le maximum
+     * de la fenêtre en cours. À appeler AVANT de vérifier le mot de passe.
+     *
+     * @param cle identifiant stable du compte visé (son id s'il existe, sinon le mail saisi normalisé)
+     */
+    public void tenter(String cle) {
+        Tentatives tentatives = tentativesParCle.compute(cle, (k, precedentes) ->
+            precedentes == null || expire(precedentes)
+                ? new Tentatives(1, clock.instant())
+                : new Tentatives(precedentes.nombre() + 1, precedentes.debut()));
+        if (tentativesParCle.size() > TAILLE_AVANT_PURGE) {
+            tentativesParCle.values().removeIf(this::expire);
+        }
+        if (tentatives.nombre() > MAX_TENTATIVES) {
             ProblemDetail probleme = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
                 "Trop de tentatives de connexion. Réessayez dans quelques minutes.");
             probleme.setTitle("Trop de tentatives");
@@ -47,22 +61,12 @@ public class LimiteurTentativesConnexion {
         }
     }
 
-    /** Enregistre un échec (mot de passe faux ou mail inconnu). */
-    public void echec(String mail) {
-        echecsParMail.compute(mail, (cle, echecs) -> echecs == null || expire(echecs)
-            ? new Echecs(1, clock.instant())
-            : new Echecs(echecs.nombre() + 1, echecs.debut()));
-        if (echecsParMail.size() > TAILLE_AVANT_PURGE) {
-            echecsParMail.values().removeIf(this::expire);
-        }
+    /** Connexion réussie : on oublie les tentatives précédentes. */
+    public void succes(String cle) {
+        tentativesParCle.remove(cle);
     }
 
-    /** Connexion réussie : on oublie les échecs précédents. */
-    public void succes(String mail) {
-        echecsParMail.remove(mail);
-    }
-
-    private boolean expire(Echecs echecs) {
-        return !clock.instant().isBefore(echecs.debut().plus(FENETRE));
+    private boolean expire(Tentatives tentatives) {
+        return !clock.instant().isBefore(tentatives.debut().plus(FENETRE));
     }
 }

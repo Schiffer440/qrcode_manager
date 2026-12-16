@@ -3,6 +3,9 @@ package com.example.qrcode_manager.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,20 +15,26 @@ import com.example.qrcode_manager.entity.Promotion;
 import com.example.qrcode_manager.repository.CompteRepository;
 import com.example.qrcode_manager.repository.EleveRepository;
 import com.example.qrcode_manager.repository.PromotionRepository;
+import com.example.qrcode_manager.service.LimiteurTentativesConnexion;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -56,6 +65,7 @@ class AuthControllerTest {
     @Autowired private PromotionRepository promotions;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtEncoder jwtEncoder;
+    @Autowired private Clock clock;
 
     private final List<Eleve> elevesCrees = new ArrayList<>();
     private final List<Compte> comptesCrees = new ArrayList<>();
@@ -77,11 +87,15 @@ class AuthControllerTest {
     }
 
     private Compte creerCompte(String role) {
+        return creerCompte(role, mailUnique());
+    }
+
+    private Compte creerCompte(String role, String mail) {
         Compte compte = new Compte();
         compte.setRole(role);
         compte.setNom("Test");
         compte.setPrenom("Compte");
-        compte.setMail(mailUnique());
+        compte.setMail(mail);
         compte.setPasswordHash(passwordEncoder.encode(MOT_DE_PASSE));
         comptesCrees.add(comptes.save(compte));
         return compte;
@@ -138,13 +152,19 @@ class AuthControllerTest {
             .andExpect(jsonPath("$.compte.promotion").doesNotExist());
     }
 
+    /**
+     * On vérifie les clés exactes plutôt que l'absence d'un mot dans le texte : le jeton, aléatoire,
+     * pourrait contenir « mdp » par hasard et faire échouer le test sans raison.
+     */
     @Test
-    void neRenvoieJamaisLeMotDePasse() throws Exception {
+    void neRenvoieJamaisLeMotDePasseALaConnexion() throws Exception {
         Compte prof = creerCompte("PROF");
 
         String corps = login(prof.getMail(), MOT_DE_PASSE).getResponse().getContentAsString(StandardCharsets.UTF_8);
 
-        assertThat(corps).doesNotContain("mdp", "motDePasse", "passwordHash", "$2a$", "$2b$", MOT_DE_PASSE);
+        assertThat(JsonPath.<Map<String, Object>>read(corps, "$")).containsOnlyKeys("token", "compte");
+        assertThat(JsonPath.<Map<String, Object>>read(corps, "$.compte"))
+            .containsOnlyKeys("id", "role", "nom", "prenom", "mail", "promotion");
     }
 
     @Test
@@ -202,9 +222,9 @@ class AuthControllerTest {
     }
 
     @Test
-    void bloqueEn429ApresCinqEchecsMemeAvecLeBonMotDePasse() throws Exception {
+    void bloqueEn429ApresCinqTentativesMemeAvecLeBonMotDePasse() throws Exception {
         Compte prof = creerCompte("PROF");
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < LimiteurTentativesConnexion.MAX_TENTATIVES; i++) {
             assertThat(login(prof.getMail(), "mauvais-" + i).getResponse().getStatus()).isEqualTo(401);
         }
 
@@ -248,8 +268,11 @@ class AuthControllerTest {
     void meSansJetonRenvoie401AuFormatProblemDetails() throws Exception {
         mvc.perform(get("/api/auth/me"))
             .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"))
+            .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
             .andExpect(jsonPath("$.status").value(401))
-            .andExpect(jsonPath("$.title").value("Non connecté"));
+            .andExpect(jsonPath("$.title").value("Non connecté"))
+            .andExpect(jsonPath("$.detail").isNotEmpty());
     }
 
     @Test
@@ -261,7 +284,7 @@ class AuthControllerTest {
     void refuseUnJetonExpire() throws Exception {
         Compte prof = creerCompte("PROF");
         String expire = jwtEncoder.encode(JwtEncoderParameters.from(
-                JwsHeader.with(MacAlgorithm.HS256).build(), claims(prof, Instant.now().minusSeconds(1))))
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims(prof, clock.instant().minusSeconds(1))))
             .getTokenValue();
 
         assertThat(statutMe(expire)).isEqualTo(401);
@@ -274,7 +297,7 @@ class AuthControllerTest {
             "une-autre-cle-que-celle-du-serveur-0123456789".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
         String falsifie = NimbusJwtEncoder.withSecretKey(autreCle).build()
             .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),
-                claims(prof, Instant.now().plus(Duration.ofHours(1)))))
+                claims(prof, clock.instant().plus(Duration.ofHours(1)))))
             .getTokenValue();
 
         assertThat(statutMe(falsifie)).isEqualTo(401);
@@ -283,7 +306,7 @@ class AuthControllerTest {
     @Test
     void refuseUnJetonNonSigneAlgNone() throws Exception {
         Compte admin = creerCompte("ADMIN");
-        long expiration = Instant.now().plus(Duration.ofHours(1)).getEpochSecond();
+        long expiration = clock.instant().plus(Duration.ofHours(1)).getEpochSecond();
         String nonSigne = base64Url("{\"alg\":\"none\"}") + "."
             + base64Url("{\"sub\":\"" + admin.getId() + "\",\"role\":\"ADMIN\",\"exp\":" + expiration + "}") + ".";
 
@@ -314,7 +337,9 @@ class AuthControllerTest {
 
         mvc.perform(get("/api/comptes").header("Authorization", "Bearer " + jetonDe(etudiant)))
             .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.status").value(403));
+            .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+            .andExpect(jsonPath("$.status").value(403))
+            .andExpect(jsonPath("$.detail").isNotEmpty());
     }
 
     @Test
@@ -366,5 +391,208 @@ class AuthControllerTest {
     @Test
     void laSondeDeSanteResteAccessibleSansJeton() throws Exception {
         mvc.perform(get("/api/actuator/health")).andExpect(status().isOk());
+    }
+
+    // ---------------------------------------------------------------- limite de tentatives (relectures)
+
+    private void echouer(String mail) throws Exception {
+        assertThat(login(mail, "mauvais-mot-de-passe").getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void lesVariantesDeCasseDuMailPartagentLeCompteur() throws Exception {
+        Compte prof = creerCompte("PROF");
+        String mail = prof.getMail();
+        echouer(mail.toUpperCase());
+        echouer(" " + mail + " ");
+        echouer(Character.toUpperCase(mail.charAt(0)) + mail.substring(1));
+        echouer(mail);
+        echouer(mail.toUpperCase() + " ");
+
+        assertThat(login(mail, MOT_DE_PASSE).getResponse().getStatus()).isEqualTo(429);
+    }
+
+    /**
+     * PostgreSQL met « ı » (i sans point) en majuscule en « I » : « ınes@… » retrouve le compte
+     * « ines@… ». Le compteur est celui du compte, pas du texte saisi, sinon chaque variante
+     * donnerait 5 essais de plus (relecture de sécurité).
+     */
+    @Test
+    void lesVariantesUnicodeDuMailPartagentLeCompteur() throws Exception {
+        Compte etudiant = creerCompte("ETUDIANT", "ines-" + UUID.randomUUID() + "@ecole.fr");
+        String variante = etudiant.getMail().replaceFirst("i", "ı");
+        for (int i = 0; i < LimiteurTentativesConnexion.MAX_TENTATIVES; i++) {
+            echouer(variante);
+        }
+
+        assertThat(login(etudiant.getMail(), MOT_DE_PASSE).getResponse().getStatus()).isEqualTo(429);
+    }
+
+    /** Sinon, le 429 ne viendrait que pour les mails qui ont un compte, et les révélerait. */
+    @Test
+    void unMailInconnuEstBloqueCommeUnMailConnu() throws Exception {
+        String inconnu = mailUnique();
+        for (int i = 0; i < LimiteurTentativesConnexion.MAX_TENTATIVES; i++) {
+            echouer(inconnu);
+        }
+
+        assertThat(login(inconnu, "mauvais-mot-de-passe").getResponse().getStatus()).isEqualTo(429);
+    }
+
+    // ---------------------------------------------------------------- jetons incomplets
+
+    private String jetonSigne(JwtClaimsSet claims) {
+        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+            .getTokenValue();
+    }
+
+    private int statut(String route, String jeton) throws Exception {
+        return mvc.perform(get(route).header("Authorization", "Bearer " + jeton)).andReturn().getResponse().getStatus();
+    }
+
+    /** Sans le contrôle de « exp », ce jeton signé serait valable pour toujours. */
+    @Test
+    void refuseUnJetonSansExpiration() throws Exception {
+        Compte prof = creerCompte("PROF");
+        String sansExpiration = jetonSigne(JwtClaimsSet.builder()
+            .subject(String.valueOf(prof.getId())).claim("role", "PROF").issuedAt(clock.instant()).build());
+
+        assertThat(statut("/api/promotions", sansExpiration)).isEqualTo(401);
+    }
+
+    @Test
+    void refuseUnJetonSansSub() throws Exception {
+        String sansSub = jetonSigne(JwtClaimsSet.builder()
+            .claim("role", "ADMIN").issuedAt(clock.instant()).expiresAt(clock.instant().plus(Duration.ofHours(1)))
+            .build());
+
+        assertThat(statut("/api/promotions", sansSub)).isEqualTo(401);
+    }
+
+    // ---------------------------------------------------------------- compte relu à chaque requête
+
+    @Test
+    void unAdminSupprimeNePeutPlusAdministrer() throws Exception {
+        Compte admin = creerCompte("ADMIN");
+        String jeton = jetonDe(admin);
+        comptes.delete(admin);
+        comptesCrees.remove(admin);
+
+        assertThat(statut("/api/comptes", jeton)).isEqualTo(401);
+    }
+
+    @Test
+    void unAdminRetrogradePerdSesDroitsSansAttendreLaFinDuJeton() throws Exception {
+        Compte admin = creerCompte("ADMIN");
+        String jeton = jetonDe(admin);
+        admin.setRole("ETUDIANT");
+        comptes.save(admin);
+
+        assertThat(statut("/api/comptes", jeton)).isEqualTo(403);
+    }
+
+    /** Un rôle saisi à la main en minuscules (dashboard, SQL) donne les mêmes droits. */
+    @Test
+    void unRoleEnMinusculesEnBaseDonneLesMemesDroits() throws Exception {
+        Compte prof = creerCompte("prof");
+
+        int statut = mvc.perform(post("/api/cours").header("Authorization", "Bearer " + jetonDe(prof))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andReturn().getResponse().getStatus();
+
+        assertThat(statut).isNotIn(401, 403);
+    }
+
+    // ---------------------------------------------------------------- matrice des rôles (ADR 0011)
+
+    /**
+     * Tableau des droits de l'ADR 0011, route par route. « OK » : la sécurité laisse passer (le
+     * contrôleur répond alors 200, 400 ou 404 selon le corps et l'id, sans rien modifier : corps vides,
+     * ids inexistants). « 403 » / « 401 » : refusé avant d'atteindre le contrôleur.
+     */
+    @ParameterizedTest(name = "{0} {1} {2} → {3}")
+    @CsvSource({
+        "ETUDIANT, GET,    /api/promotions,                                    OK",
+        "ETUDIANT, POST,   /api/promotions,                                    403",
+        "ETUDIANT, PUT,    /api/salles/999999999,                              403",
+        "ETUDIANT, DELETE, /api/salles/999999999,                              403",
+        "ETUDIANT, GET,    /api/comptes,                                       403",
+        "ETUDIANT, GET,    /api/profs,                                         403",
+        "ETUDIANT, GET,    /api/eleves,                                        403",
+        "ETUDIANT, GET,    /api/cours,                                         OK",
+        "ETUDIANT, POST,   /api/cours,                                         403",
+        "ETUDIANT, PUT,    /api/emargements/999999999/eleves/999999999/signer, OK",
+        "ETUDIANT, GET,    /api/cours/999999999/emargement,                    403",
+        "ETUDIANT, PUT,    /api/emargements/999999999/cloturer,                403",
+        "PROF,     POST,   /api/cours,                                         OK",
+        "PROF,     GET,    /api/cours/999999999/emargement,                    OK",
+        "PROF,     GET,    /api/emargements/999999999/eleves,                  OK",
+        "PROF,     PUT,    /api/emargements/999999999/eleves/999999999/signer, 403",
+        "PROF,     POST,   /api/promotions,                                    403",
+        "PROF,     GET,    /api/comptes,                                       403",
+        "ADMIN,    GET,    /api/comptes,                                       OK",
+        "ADMIN,    GET,    /api/profs,                                         OK",
+        "ADMIN,    GET,    /api/eleves,                                        OK",
+        "ADMIN,    POST,   /api/promotions,                                    OK",
+        "ADMIN,    DELETE, /api/salles/999999999,                              OK",
+        "ADMIN,    POST,   /api/cours,                                         403",
+        "ADMIN,    GET,    /api/route-inconnue,                                403",
+        "ANONYME,  GET,    /api/promotions,                                    401",
+        "ANONYME,  GET,    /api/cours,                                         401",
+        "ANONYME,  POST,   /api/cours,                                         401",
+        "ANONYME,  GET,    /api/route-inconnue,                                401",
+    })
+    void respecteLaMatriceDesRoles(String role, String methode, String route, String attendu) throws Exception {
+        var requete = request(HttpMethod.valueOf(methode), route)
+            .contentType(MediaType.APPLICATION_JSON).content("{}");
+        if (!role.equals("ANONYME")) {
+            requete.header("Authorization", "Bearer " + jetonDe(creerCompte(role)));
+        }
+
+        int statut = mvc.perform(requete).andReturn().getResponse().getStatus();
+
+        if (attendu.equals("OK")) {
+            assertThat(statut).as("la sécurité doit laisser passer").isNotIn(401, 403);
+        } else {
+            assertThat(statut).isEqualTo(Integer.parseInt(attendu));
+        }
+    }
+
+    // ---------------------------------------------------------------- création de compte
+
+    @Test
+    void refuseALaCreationUnMotDePasseDePlusDe72Octets() throws Exception {
+        Compte admin = creerCompte("ADMIN");
+        String mail = mailUnique();
+        mailsCrees.add(mail);
+
+        mvc.perform(post("/api/comptes").header("Authorization", "Bearer " + jetonDe(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\":\"PROF\",\"nom\":\"X\",\"prenom\":\"Y\",\"mail\":\"" + mail
+                    + "\",\"motDePasse\":\"" + "é".repeat(40) + "\"}"))
+            .andExpect(status().isBadRequest());
+        assertThat(comptes.findByMailIgnoreCase(mail)).isEmpty();
+    }
+
+    @Test
+    void lesRoutesDesComptesNeRenvoientJamaisLeMotDePasse() throws Exception {
+        Compte admin = creerCompte("ADMIN");
+        String jeton = jetonDe(admin);
+        String mail = mailUnique();
+        mailsCrees.add(mail);
+
+        String cree = mvc.perform(post("/api/comptes").header("Authorization", "Bearer " + jeton)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\":\"PROF\",\"nom\":\"X\",\"prenom\":\"Y\",\"mail\":\"" + mail
+                    + "\",\"motDePasse\":\"motdepasse\"}"))
+            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String liste = mvc.perform(get("/api/comptes").header("Authorization", "Bearer " + jeton))
+            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(JsonPath.<Map<String, Object>>read(cree, "$"))
+            .containsOnlyKeys("id", "role", "nom", "prenom", "mail");
+        List<Map<String, Object>> comptesListes = JsonPath.read(liste, "$");
+        assertThat(comptesListes).isNotEmpty()
+            .allSatisfy(c -> assertThat(c).containsOnlyKeys("id", "role", "nom", "prenom", "mail"));
     }
 }
