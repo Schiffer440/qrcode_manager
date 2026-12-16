@@ -17,6 +17,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { heureParis, jourEnLettres, jourParis } from '../../core/dates/paris';
 import { MODE_DEMO } from '../../demo/mode-demo';
 import { Entete } from '../../shared/entete/entete';
+import { ONGLETS_ADMIN } from '../admin/onglets-admin';
 import { FenetreSignature } from './fenetre-signature';
 
 /** Fréquence à laquelle l'accueil de l'élève vérifie si une signature est attendue. */
@@ -63,6 +64,8 @@ export class AccueilPage {
   protected readonly aujourdhui = jourEnLettres();
   protected readonly heure = heureParis;
   protected readonly etatFeuille = etatFeuille;
+  /** Administration : accès direct à chaque rubrique depuis l'accueil. */
+  protected readonly ongletsAdmin = ONGLETS_ADMIN;
 
   /** Seuls formateurs et étudiants ont des cours (GET /api/cours refuse l'administration). */
   protected readonly aDesCours = this.compte.role !== 'ADMIN';
@@ -124,7 +127,7 @@ export class AccueilPage {
   protected signee(demande: DemandeSignature, ligne: LigneEmargement): void {
     this.demandes.update((liste) => liste.filter((d) => d.cours.id !== demande.cours.id));
     const a = ligne.signeLe ? ` à ${heureParis(ligne.signeLe)}` : '';
-    this.confirmation.set(`Signature enregistrée pour ${demande.cours.intitule}${a}.`);
+    this.confirmation.set(`Signature enregistrée pour ${demande.cours.nomCours}${a}.`);
   }
 
   protected reporter(demande: DemandeSignature): void {

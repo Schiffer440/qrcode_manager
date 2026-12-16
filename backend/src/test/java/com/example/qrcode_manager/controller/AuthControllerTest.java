@@ -1,6 +1,7 @@
 package com.example.qrcode_manager.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -33,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -364,14 +366,31 @@ class AuthControllerTest {
 
         mvc.perform(post("/api/comptes").header("Authorization", "Bearer " + jetonDe(admin))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"role\":\"prof\",\"nom\":\"Martin\",\"prenom\":\"Alain\",\"mail\":\"" + mail
+                .content("{\"role\":\"admin\",\"nom\":\"Martin\",\"prenom\":\"Alain\",\"mail\":\"" + mail
                     + "\",\"motDePasse\":\"motdepasse\"}"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.role").value("PROF"));
+            .andExpect(jsonPath("$.role").value("ADMIN"));
 
         Compte cree = comptes.findByMailIgnoreCase(mail).orElseThrow();
         assertThat(cree.getPasswordHash()).startsWith("$2").isNotEqualTo("motdepasse");
         assertThat(login(mail, "motdepasse").getResponse().getStatus()).isEqualTo(200);
+    }
+
+    /** Un formateur ou un élève créé ici n'aurait pas de fiche : il passe par /api/profs ou /api/eleves. */
+    @ParameterizedTest
+    @CsvSource({"PROF", "ETUDIANT"})
+    void neCreeQueDesComptesAdminSurCetteRoute(String role) throws Exception {
+        Compte admin = creerCompte("ADMIN");
+        String mail = mailUnique();
+        mailsCrees.add(mail);
+
+        mvc.perform(post("/api/comptes").header("Authorization", "Bearer " + jetonDe(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\":\"" + role + "\",\"nom\":\"X\",\"prenom\":\"Y\",\"mail\":\"" + mail
+                    + "\",\"motDePasse\":\"motdepasse\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.champs.role").isNotEmpty());
+        assertThat(comptes.findByMailIgnoreCase(mail)).isEmpty();
     }
 
     @Test
@@ -491,16 +510,14 @@ class AuthControllerTest {
         assertThat(statut("/api/comptes", jeton)).isEqualTo(403);
     }
 
-    /** Un rôle saisi à la main en minuscules (dashboard, SQL) donne les mêmes droits. */
-    @Test
-    void unRoleEnMinusculesEnBaseDonneLesMemesDroits() throws Exception {
-        Compte prof = creerCompte("prof");
-
-        int statut = mvc.perform(post("/api/cours").header("Authorization", "Bearer " + jetonDe(prof))
-                .contentType(MediaType.APPLICATION_JSON).content("{}"))
-            .andReturn().getResponse().getStatus();
-
-        assertThat(statut).isNotIn(401, 403);
+    /**
+     * Un rôle en minuscules ou inconnu ne peut plus être enregistré (contrainte compte_role_ck, migration V2) :
+     * il ne peut donc pas donner de droits inattendus. La V2 a remis en majuscules les rôles existants.
+     */
+    @ParameterizedTest
+    @CsvSource({"prof", "SUPERADMIN", "' ADMIN'"})
+    void laBaseRefuseUnRoleEnMinusculesOuInconnu(String role) {
+        assertThatThrownBy(() -> creerCompte(role)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     // ---------------------------------------------------------------- matrice des rôles (ADR 0011)
@@ -583,8 +600,9 @@ class AuthControllerTest {
 
         String cree = mvc.perform(post("/api/comptes").header("Authorization", "Bearer " + jeton)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"role\":\"PROF\",\"nom\":\"X\",\"prenom\":\"Y\",\"mail\":\"" + mail
+                .content("{\"role\":\"ADMIN\",\"nom\":\"X\",\"prenom\":\"Y\",\"mail\":\"" + mail
                     + "\",\"motDePasse\":\"motdepasse\"}"))
+            .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         String liste = mvc.perform(get("/api/comptes").header("Authorization", "Bearer " + jeton))
             .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);

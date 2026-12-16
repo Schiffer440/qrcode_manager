@@ -1,0 +1,118 @@
+<section class="import" aria-labelledby="titre-import">
+  <h3 id="titre-import" class="formulaire__titre">Importer une promo depuis un fichier</h3>
+  <p class="import__explication">
+    Un fichier CSV (export Excel « CSV séparateur point-virgule ») avec une ligne d'en-tête et les
+    colonnes nom, prenom et mail, {{ max }} élèves au plus. Si une ligne est à corriger, aucun élève
+    n'est créé : corrigez le fichier puis relancez l'import.
+  </p>
+  <button type="button" class="bouton bouton--lien" (click)="telechargerModele()">
+    Télécharger un fichier modèle
+  </button>
+
+  <form class="formulaire" (ngSubmit)="importer()" novalidate>
+    <div class="formulaire__champs">
+      @let messagePromo = erreurPromo();
+      <div class="champ">
+        <label class="champ__libelle" for="import-promo">Promo des élèves</label>
+        <select
+          id="import-promo"
+          class="champ__saisie"
+          name="promotionId"
+          [ngModel]="promotionChoisie()"
+          (ngModelChange)="promotionId.set($event === null ? null : +$event)"
+          [attr.aria-invalid]="messagePromo ? 'true' : null"
+          [attr.aria-describedby]="messagePromo ? 'import-promo-erreur' : null"
+        >
+          <option [ngValue]="null">Choisir une promo</option>
+          @for (promo of promotions(); track promo.id) {
+            <option [ngValue]="promo.id">{{ promo.nom }}</option>
+          }
+        </select>
+        @if (messagePromo) {
+          <p id="import-promo-erreur" class="champ__erreur">{{ messagePromo }}</p>
+        }
+      </div>
+
+      @let messageFichier = erreurFichier();
+      <div class="champ">
+        <label class="champ__libelle" for="import-fichier">Fichier CSV</label>
+        <input
+          id="import-fichier"
+          class="champ__saisie"
+          type="file"
+          accept=".csv,text/csv"
+          (change)="choisirFichier($event)"
+          [attr.aria-invalid]="messageFichier ? 'true' : null"
+          [attr.aria-describedby]="messageFichier ? 'import-fichier-erreur' : null"
+        />
+        @if (messageFichier) {
+          <p id="import-fichier-erreur" class="champ__erreur">{{ messageFichier }}</p>
+        }
+      </div>
+    </div>
+    <div class="formulaire__actions">
+      <button type="submit" class="bouton bouton--principal" [disabled]="envoiEnCours()">
+        {{ envoiEnCours() ? 'Import en cours…' : 'Importer les élèves' }}
+      </button>
+    </div>
+  </form>
+
+  <!-- Résultat annoncé par les lecteurs d'écran ; le focus va sur son titre. -->
+  <div class="import__resultat" aria-live="polite">
+    @if (resultat(); as r) {
+      @if (r.type === 'importe') {
+        <h4 class="onglet__annonce" tabindex="-1" appFocusInitial>
+          Import réussi : {{ pluriel(r.eleves.length, 'élève créé', 'élèves créés') }} en
+          {{ r.eleves[0]?.promotion?.nom }}.
+        </h4>
+        <p class="onglet__erreur">
+          Ces mots de passe provisoires ne seront plus affichés : téléchargez-les ou notez-les
+          maintenant.
+        </p>
+        <div class="formulaire__actions">
+          <button
+            type="button"
+            class="bouton bouton--principal"
+            (click)="telechargerIdentifiants(r.eleves)"
+          >
+            Télécharger les identifiants (CSV)
+          </button>
+        </div>
+        <table class="tableau">
+          <caption class="lecteur-seulement">
+            Élèves créés et leur mot de passe provisoire
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Élève</th>
+              <th scope="col">Adresse mail</th>
+              <th scope="col">Mot de passe provisoire</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (eleve of r.eleves; track eleve.id) {
+              <tr>
+                <th scope="row">{{ eleve.nom }} {{ eleve.prenom }}</th>
+                <td data-libelle="Mail" class="tableau__secondaire">{{ eleve.mail }}</td>
+                <td data-libelle="Mot de passe" class="import__mot-de-passe">
+                  {{ eleve.motDePasseProvisoire }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else if (r.type === 'refuse') {
+        <div class="onglet__erreur" role="alert">
+          <p tabindex="-1" appFocusInitial>{{ r.message }}</p>
+          <ul class="import__lignes">
+            @for (ligne of r.lignes; track ligne.ligne) {
+              <li>Ligne {{ ligne.ligne }} : {{ ligne.message }}</li>
+            }
+          </ul>
+        </div>
+      } @else {
+        <p class="onglet__erreur" role="alert">{{ r.message }}</p>
+      }
+    }
+  </div>
+</section>

@@ -1,6 +1,7 @@
-import { delay, http, HttpResponse, type PathParams } from 'msw';
+import { http, HttpResponse } from 'msw';
 import {
   FORMAT_TRACE_SIGNATURE,
+  LIMITES_SAISIE,
   TAILLE_MAX_SIGNATURE,
   type Compte,
   type Cours,
@@ -11,16 +12,13 @@ import {
   type LoginRequest,
   type LoginResponse,
   type PointageRequest,
-  type ProblemDetail,
   type QrToken,
-  type Role,
   type ScanResponse,
   type SignatureRequest,
   type SignerRequest,
   type StatutEmargement,
 } from '../app/core/api/models';
 import {
-  chargerDb,
   db,
   FEUILLE_VIERGE,
   INTENTION_DUREE_MS,
@@ -28,8 +26,13 @@ import {
   MOT_DE_PASSE_DEMO,
   prochainId,
   QR_FENETRE_MS,
-  sauvegarderDb,
 } from './data';
+import { handlersAdministration } from './handlers-administration';
+import { handlersFormateur } from './handlers-formateur';
+import { API, exiger, probleme, route, tokenPour } from './outils-http';
+
+/** Réexporté pour les tests, qui fabriquent le jeton d'un compte de démo. */
+export { tokenPour };
 
 /**
  * Faux back-end : reproduit le comportement attendu de l'API Spring
@@ -37,66 +40,11 @@ import {
  * sans le back. Le contrat est défini dans src/app/core/api/models.ts, les routes dans docs/api.md.
  */
 
-const API = '/api';
-
 const STATUTS: readonly StatutEmargement[] = ['ABSENT', 'PRESENT'];
 
 // ---------------------------------------------------------------------------
 // Utilitaires
 // ---------------------------------------------------------------------------
-
-interface Requete {
-  request: Request;
-  params: PathParams;
-}
-
-/**
- * Enveloppe commune à toutes les routes : délai réseau réaliste, relecture de la base
- * (un autre onglet a pu la modifier) et, pour les écritures, sauvegarde.
- * Les lectures ne sauvegardent jamais : le formateur interroge la feuille toutes les 3 s,
- * et ne doit pas écraser une signature enregistrée entre-temps par l'onglet de l'élève.
- */
-function route(resolveur: (requete: Requete) => Promise<Response> | Response) {
-  return async (requete: Requete): Promise<Response> => {
-    await delay();
-    chargerDb();
-    const reponse = await resolveur(requete);
-    if (requete.request.method !== 'GET') {
-      sauvegarderDb();
-    }
-    return reponse;
-  };
-}
-
-function probleme(status: number, title: string, detail?: string) {
-  const corps: ProblemDetail = { status, title, detail };
-  return HttpResponse.json(corps, {
-    status,
-    headers: { 'Content-Type': 'application/problem+json' },
-  });
-}
-
-/** Jeton de mock : « mock-token-<idCompte> ». Le vrai back renverra un JWT. */
-export function tokenPour(compte: Compte): string {
-  return `mock-token-${compte.id}`;
-}
-
-function compteCourant(request: Request): Compte | undefined {
-  const match = request.headers.get('Authorization')?.match(/^Bearer mock-token-(\d+)$/);
-  return match ? db.comptes.find((c) => c.id === Number(match[1])) : undefined;
-}
-
-/** Renvoie le compte connecté, ou une réponse 401/403 à retourner telle quelle. */
-function exiger(request: Request, ...roles: Role[]): Compte | Response {
-  const compte = compteCourant(request);
-  if (!compte) {
-    return probleme(401, 'Non authentifié');
-  }
-  if (roles.length > 0 && !roles.includes(compte.role)) {
-    return probleme(403, 'Accès refusé', `Rôle requis : ${roles.join(' ou ')}`);
-  }
-  return compte;
-}
 
 /** Date (YYYY-MM-DD) d'une date ISO à l'heure de Paris, comme la colonne cours.jour. */
 function jourParis(iso: string): string {
@@ -108,7 +56,7 @@ function fenetreQr(maintenant = Date.now()): number {
 }
 
 function resumeCours(cours: Cours): DemandeSignature['cours'] {
-  return { id: cours.id, intitule: cours.intitule, debut: cours.debut, fin: cours.fin };
+  return { id: cours.id, nomCours: cours.nomCours, debut: cours.debut, fin: cours.fin };
 }
 
 /** Cours appartenant au prof connecté, ou réponse 404/403. */
@@ -146,8 +94,8 @@ function erreurTrace(trace: unknown): string | null {
   return null;
 }
 
-/** Longueur maximale d'un intitulé de cours. */
-const TAILLE_MAX_INTITULE = 200;
+/** Longueur maximale du nom d'un cours (même limite que le back, CoursRequest). */
+const TAILLE_MAX_NOM_COURS = LIMITES_SAISIE.tailleMaxNomCours;
 
 /**
  * Supprime les intentions de signature (parcours QR) qui correspondent au filtre.
@@ -177,13 +125,16 @@ function dateValide(valeur: unknown): valeur is string {
 // ---------------------------------------------------------------------------
 
 export const handlers = [
+  ...handlersAdministration,
+  ...handlersFormateur,
+
   // ---- Authentification ----
   http.post(
     `${API}/auth/login`,
     route(async ({ request }) => {
       const { mail, motDePasse } = (await request.json()) as LoginRequest;
       const compte = db.comptes.find((c) => c.mail.toLowerCase() === mail?.toLowerCase());
-      if (!compte || motDePasse !== MOT_DE_PASSE_DEMO) {
+      if (!compte || motDePasse !== (db.motsDePasse[compte.id] ?? MOT_DE_PASSE_DEMO)) {
         return probleme(401, 'Identifiants invalides');
       }
       return HttpResponse.json<LoginResponse>({ token: tokenPour(compte), compte });
@@ -199,19 +150,24 @@ export const handlers = [
   ),
 
   // ---- Cours ----
-  /** Cours du prof connecté, ou de la promo de l'étudiant connecté. Filtre optionnel ?date=YYYY-MM-DD (jour à Paris, comme cours.jour). */
+  /**
+   * Cours du prof connecté, de la promo de l'étudiant connecté, ou tous pour l'administration (comme
+   * CoursService.findAll). Filtre optionnel ?date=YYYY-MM-DD (jour à Paris, comme cours.jour).
+   */
   http.get(
     `${API}/cours`,
     route(({ request }) => {
-      const compte = exiger(request, 'PROF', 'ETUDIANT');
+      const compte = exiger(request);
       if (compte instanceof Response) return compte;
 
       const date = new URL(request.url).searchParams.get('date');
       const cours = db.cours
         .filter((c) =>
-          compte.role === 'PROF'
-            ? c.prof.id === compte.id
-            : c.promotion.id === compte.promotion?.id,
+          compte.role === 'ADMIN'
+            ? true
+            : compte.role === 'PROF'
+              ? c.prof.id === compte.id
+              : c.promotion.id === compte.promotion?.id,
         )
         .filter((c) => !date || jourParis(c.debut) === date)
         .sort((a, b) => a.debut.localeCompare(b.debut));
@@ -236,14 +192,14 @@ export const handlers = [
       if (prof instanceof Response) return prof;
 
       const corps = (await request.json()) as Partial<CreerCoursRequest>;
-      if (typeof corps.intitule !== 'string' || !corps.intitule.trim()) {
-        return probleme(400, 'Requête invalide', "L'intitulé est obligatoire");
+      if (typeof corps.nomCours !== 'string' || !corps.nomCours.trim()) {
+        return probleme(400, 'Requête invalide', 'Le nom du cours est obligatoire');
       }
-      if (corps.intitule.trim().length > TAILLE_MAX_INTITULE) {
+      if (corps.nomCours.trim().length > TAILLE_MAX_NOM_COURS) {
         return probleme(
           400,
           'Requête invalide',
-          `L'intitulé dépasse ${TAILLE_MAX_INTITULE} caractères`,
+          `Le nom du cours dépasse ${TAILLE_MAX_NOM_COURS} caractères`,
         );
       }
       // Sans ce contrôle, des dates illisibles passaient les comparaisons (NaN) et le cours,
@@ -271,7 +227,7 @@ export const handlers = [
       }
       const cours: Cours = {
         id: prochainId(),
-        intitule: corps.intitule.trim(),
+        nomCours: corps.nomCours.trim(),
         debut: corps.debut,
         fin: corps.fin,
         promotion,

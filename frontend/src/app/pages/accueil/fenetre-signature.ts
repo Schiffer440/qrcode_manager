@@ -42,7 +42,7 @@ export function messageErreurSignature(erreur: unknown): string {
     <dialog #fenetre class="fenetre" aria-labelledby="fenetre-titre" (cancel)="reporter($event)">
       <h2 id="fenetre-titre" class="fenetre__titre">Signez la feuille d'émargement</h2>
       <p class="fenetre__cours">
-        {{ demande().cours.intitule }}, de {{ heure(demande().cours.debut) }} à
+        {{ demande().cours.nomCours }}, de {{ heure(demande().cours.debut) }} à
         {{ heure(demande().cours.fin) }}
       </p>
       <p class="fenetre__aide">

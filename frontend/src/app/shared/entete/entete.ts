@@ -1,16 +1,42 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import type { Compte } from '../../core/api/models';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import type { Compte, Role } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { LIBELLE_ROLE } from '../../core/auth/roles';
 
-/** En-tête des pages connectées : nom de l'application (lien vers l'accueil), compte, déconnexion. */
+/** Liens de navigation propres à chaque rôle (aucun pour l'étudiant, qui n'a qu'une page). */
+export const LIENS_PAR_ROLE: Readonly<
+  Record<Role, readonly { chemin: string; libelle: string }[]>
+> = {
+  ETUDIANT: [],
+  PROF: [
+    { chemin: '/', libelle: 'Mes cours' },
+    { chemin: '/mes-promos', libelle: 'Mes promos' },
+  ],
+  ADMIN: [{ chemin: '/admin', libelle: 'Administration' }],
+};
+
+/** En-tête des pages connectées : nom de l'application (lien vers l'accueil), navigation du rôle, compte, déconnexion. */
 @Component({
   selector: 'app-entete',
-  imports: [RouterLink],
+  imports: [RouterLink, RouterLinkActive],
   template: `
     <header class="entete">
       <a class="marque entete__marque" routerLink="/">Émargement</a>
+      @if (liens.length > 0) {
+        <nav class="entete__nav" aria-label="Navigation principale">
+          @for (lien of liens; track lien.chemin) {
+            <a
+              class="entete__lien"
+              [routerLink]="lien.chemin"
+              routerLinkActive="entete__lien--actif"
+              [routerLinkActiveOptions]="{ exact: lien.chemin === '/' }"
+              ariaCurrentWhenActive="page"
+              >{{ lien.libelle }}</a
+            >
+          }
+        </nav>
+      }
       <div class="entete__compte">
         <p>
           <span class="entete__nom">{{ compte.prenom }} {{ compte.nom }}</span>
@@ -35,6 +61,7 @@ export class Entete {
    */
   protected readonly compte: Compte = this.auth.compte()!;
   protected readonly libelleRole = LIBELLE_ROLE;
+  protected readonly liens = LIENS_PAR_ROLE[this.compte.role];
 
   protected seDeconnecter(): void {
     this.auth.deconnecter();

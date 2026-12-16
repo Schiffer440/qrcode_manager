@@ -1,0 +1,199 @@
+<section aria-labelledby="titre-promos">
+  <div class="onglet__entete">
+    <h2 id="titre-promos" class="onglet__titre">
+      Promos
+      <span class="onglet__nombre"
+        >({{ visibles().length
+        }}{{ visibles().length !== elements().length ? ' sur ' + elements().length : '' }})</span
+      >
+    </h2>
+    <button
+      type="button"
+      class="bouton bouton--principal"
+      [disabled]="edition() !== null"
+      (click)="ouvrirCreation()"
+    >
+      Ajouter une promo
+    </button>
+  </div>
+
+  <div role="status">
+    @if (annonce(); as message) {
+      <p class="onglet__annonce">{{ message }}</p>
+    }
+  </div>
+  <div role="alert">
+    @if (erreurAction(); as message) {
+      <p class="onglet__erreur">{{ message }}</p>
+    }
+  </div>
+
+  @if (edition(); as e) {
+    <form
+      class="formulaire"
+      [formGroup]="formulaire"
+      (ngSubmit)="enregistrer()"
+      novalidate
+      aria-labelledby="titre-formulaire-promo"
+    >
+      <h3 id="titre-formulaire-promo" class="formulaire__titre">
+        {{ e.mode === 'creation' ? 'Nouvelle promo' : 'Modifier la ' + nom(e.element) }}
+      </h3>
+      <div class="formulaire__champs">
+        @let erreurNom = erreurChamp('nom', messagesNom);
+        <div class="champ">
+          <label class="champ__libelle" for="promo-nom">Nom de la promo</label>
+          <input
+            id="promo-nom"
+            class="champ__saisie"
+            formControlName="nom"
+            autocomplete="off"
+            appFocusInitial
+            [attr.aria-invalid]="erreurNom ? 'true' : null"
+            [attr.aria-describedby]="erreurNom ? 'promo-nom-erreur' : null"
+          />
+          @if (erreurNom) {
+            <p id="promo-nom-erreur" class="champ__erreur">{{ erreurNom }}</p>
+          }
+        </div>
+        <div class="champ">
+          <label class="champ__libelle" for="promo-salle">Salle attitrée</label>
+          <select
+            id="promo-salle"
+            class="champ__saisie"
+            formControlName="salleId"
+            aria-describedby="promo-salle-aide"
+          >
+            <option value="">Aucune</option>
+            @for (salle of salles(); track salle.id) {
+              <option [value]="salle.id">Salle {{ salle.numero }}</option>
+            }
+          </select>
+          <p id="promo-salle-aide" class="champ__aide">
+            Proposée par défaut pour les cours de la promo.
+          </p>
+        </div>
+      </div>
+      <div role="alert">
+        @if (erreurFormulaire(); as message) {
+          <p class="formulaire__erreur">{{ message }}</p>
+        }
+      </div>
+      <div class="formulaire__actions">
+        <button type="submit" class="bouton bouton--principal" [disabled]="envoiEnCours()">
+          {{ envoiEnCours() ? 'Enregistrement…' : 'Enregistrer' }}
+        </button>
+        <button type="button" class="bouton bouton--lien" (click)="fermer()">Annuler</button>
+      </div>
+    </form>
+  }
+
+  <div class="onglet__outils">
+    <div class="champ">
+      <label class="champ__libelle" for="recherche-promos">Rechercher une promo</label>
+      <input
+        id="recherche-promos"
+        type="search"
+        class="champ__saisie"
+        autocomplete="off"
+        [value]="recherche()"
+        (input)="recherche.set($any($event.target).value)"
+      />
+    </div>
+  </div>
+
+  @switch (etat()) {
+    @case ('chargement') {
+      <p class="onglet__message" aria-live="polite">Chargement des promos…</p>
+    }
+    @case ('erreur') {
+      <div class="onglet__message" role="alert">
+        <p>Les promos n'ont pas pu être chargées.</p>
+        <button type="button" class="bouton bouton--lien" (click)="charger()">Réessayer</button>
+      </div>
+    }
+    @case ('pret') {
+      @if (visibles().length === 0) {
+        <p class="onglet__message">
+          {{
+            elements().length === 0
+              ? 'Aucune promo pour le moment.'
+              : 'Aucune promo ne correspond à la recherche.'
+          }}
+        </p>
+      } @else {
+        <table class="tableau">
+          <caption class="lecteur-seulement">
+            Liste des promos
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Promo</th>
+              <th scope="col">Salle attitrée</th>
+              <th scope="col">Élèves</th>
+              <th scope="col"><span class="lecteur-seulement">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (promo of visibles(); track promo.id) {
+              <tr>
+                <th scope="row">{{ promo.nom }}</th>
+                <td data-libelle="Salle attitrée">
+                  {{ promo.salle ? 'Salle ' + promo.salle.numero : 'Aucune' }}
+                </td>
+                <td data-libelle="Élèves">
+                  <a
+                    routerLink="/admin/eleves"
+                    [queryParams]="{ promo: promo.id }"
+                    [attr.aria-label]="pluriel(promo.nombreEleves, 'élève') + ' en ' + promo.nom"
+                    >{{ pluriel(promo.nombreEleves, 'élève') }}</a
+                  >
+                </td>
+                <td class="tableau__actions">
+                  @if (aSupprimer()?.id === promo.id) {
+                    <span class="confirmation">
+                      <span>Supprimer la {{ nom(promo) }} ?</span>
+                      <button
+                        type="button"
+                        class="bouton bouton--danger"
+                        appFocusInitial
+                        [disabled]="suppressionEnCours()"
+                        (click)="confirmerSuppression()"
+                      >
+                        Confirmer la suppression
+                      </button>
+                      <button
+                        type="button"
+                        class="bouton bouton--lien"
+                        (click)="annulerSuppression()"
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Modifier la ' + nom(promo)"
+                      (click)="ouvrirModification(promo)"
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Supprimer la ' + nom(promo)"
+                      (click)="demanderSuppression(promo)"
+                    >
+                      Supprimer
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  }
+</section>

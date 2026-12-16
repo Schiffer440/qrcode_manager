@@ -1,0 +1,235 @@
+/*
+ * Styles communs aux onglets de l'administration (styleUrl de chaque onglet).
+ * Même direction que le reste de l'application : papier, encre, un seul accent orange.
+ */
+
+.onglet__entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.onglet__titre {
+  font-size: var(--texte-l);
+  font-weight: 700;
+}
+
+.onglet__nombre {
+  color: var(--encre-douce);
+  font-weight: 500;
+}
+
+.onglet__outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem 1.5rem;
+  margin-top: 1.5rem;
+
+  .champ {
+    flex: 1 1 14rem;
+    max-width: 24rem;
+  }
+}
+
+.onglet__message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: 1.5rem;
+  color: var(--encre-douce);
+}
+
+/* Réussite (role="status") et erreur d'action (role="alert") : même bandeau que les signatures. */
+.onglet__annonce,
+.onglet__erreur {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1rem;
+  background: var(--feuille);
+  font-weight: 600;
+}
+
+.onglet__annonce {
+  border-left: 4px solid var(--trait);
+}
+
+.onglet__erreur {
+  border-left: 4px solid var(--erreur);
+  color: var(--erreur);
+}
+
+.champ__aide {
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+}
+
+select.champ__saisie {
+  appearance: auto;
+}
+
+/* ---- Formulaire de création et de modification ---- */
+
+.formulaire {
+  margin-top: 1.5rem;
+  padding: 1.25rem clamp(1rem, 3vw, 1.75rem) 1.5rem;
+  border: 1px solid var(--filet);
+  border-top: 3px solid var(--encre);
+  border-radius: 0 0 var(--rayon) var(--rayon);
+  background: var(--feuille);
+}
+
+.formulaire__titre {
+  font-size: var(--texte-l);
+  font-weight: 700;
+}
+
+.formulaire__champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.formulaire__erreur {
+  margin-top: 1rem;
+  color: var(--erreur);
+  font-weight: 600;
+}
+
+.formulaire__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1.25rem;
+}
+
+/* Champ + bouton côte à côte (mot de passe provisoire + « Générer »). */
+.champ__ligne {
+  display: flex;
+  gap: 0.5rem;
+
+  .champ__saisie {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* ---- Liste ---- */
+
+.tableau {
+  width: 100%;
+  margin-top: 1.5rem;
+  border-collapse: collapse;
+  border-top: 2px solid var(--encre);
+
+  th,
+  td {
+    padding: 0.875rem 0.75rem 0.875rem 0;
+    border-bottom: 1px solid var(--filet);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  thead th {
+    color: var(--encre-douce);
+    font-size: var(--texte-s);
+    font-weight: 700;
+  }
+
+  tbody th {
+    font-weight: 600;
+  }
+
+  a {
+    color: inherit;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.2em;
+
+    &:hover {
+      text-decoration-color: var(--trait);
+    }
+  }
+}
+
+.tableau__secondaire {
+  color: var(--encre-douce);
+  overflow-wrap: anywhere;
+}
+
+.tableau__actions {
+  text-align: right;
+  white-space: nowrap;
+
+  .bouton {
+    min-height: 2.75rem;
+  }
+}
+
+/* Confirmation de suppression, à la place des actions de la ligne. */
+.confirmation {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+  white-space: normal;
+  font-weight: 600;
+}
+
+.bouton--danger {
+  background: var(--erreur);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--erreur) 85%, #000);
+  }
+}
+
+/*
+ * Téléphone : chaque ligne devient une fiche ; le nom de la colonne (data-libelle) précède la valeur.
+ * Pas de défilement horizontal, quel que soit le nombre de colonnes.
+ */
+@media (max-width: 40rem) {
+  .tableau {
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    tr {
+      display: grid;
+      gap: 0.25rem;
+      padding: 1rem 0;
+      border-bottom: 1px solid var(--filet);
+    }
+
+    th,
+    td {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+
+    td[data-libelle]::before {
+      content: attr(data-libelle) ' : ';
+      color: var(--encre-douce);
+      font-size: var(--texte-s);
+    }
+  }
+
+  .tableau__actions {
+    text-align: left;
+    white-space: normal;
+  }
+
+  .confirmation {
+    justify-content: flex-start;
+  }
+}

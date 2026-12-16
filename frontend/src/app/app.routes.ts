@@ -25,5 +25,41 @@ export const routes: Routes = [
     canActivate: [connecteGuard, roleGuard('PROF')],
     loadComponent: () => import('./pages/feuille/feuille').then((m) => m.FeuillePage),
   },
+  {
+    path: 'mes-promos',
+    title: 'Mes promos | Émargement',
+    canActivate: [connecteGuard, roleGuard('PROF')],
+    loadComponent: () => import('./pages/mes-promos/mes-promos').then((m) => m.MesPromosPage),
+  },
+  {
+    // Une route enfant par onglet : un rechargement ou un lien partagé ramène au bon onglet.
+    path: 'admin',
+    canActivate: [connecteGuard, roleGuard('ADMIN')],
+    loadComponent: () => import('./pages/admin/admin').then((m) => m.AdminPage),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'promos' },
+      {
+        path: 'promos',
+        title: 'Promos | Administration',
+        loadComponent: () => import('./pages/admin/onglets/promos').then((m) => m.OngletPromos),
+      },
+      {
+        path: 'salles',
+        title: 'Salles | Administration',
+        loadComponent: () => import('./pages/admin/onglets/salles').then((m) => m.OngletSalles),
+      },
+      {
+        path: 'formateurs',
+        title: 'Formateurs | Administration',
+        loadComponent: () =>
+          import('./pages/admin/onglets/formateurs').then((m) => m.OngletFormateurs),
+      },
+      {
+        path: 'eleves',
+        title: 'Élèves | Administration',
+        loadComponent: () => import('./pages/admin/onglets/eleves').then((m) => m.OngletEleves),
+      },
+    ],
+  },
   { path: '**', redirectTo: '' },
 ];

@@ -1,0 +1,57 @@
+.admin {
+  max-width: 64rem;
+  padding: clamp(1.5rem, 5vw, 3.5rem) clamp(1.25rem, 4vw, 3.5rem) 4rem;
+}
+
+.admin__titre {
+  font-family: var(--police-titre);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(2.25rem, 6vw, 3.75rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+/* Onglets : liens soulignés d'un trait d'encre ; l'onglet actif porte le trait orange. */
+.onglets {
+  margin: 1.75rem 0 2rem;
+  border-bottom: 1px solid var(--filet);
+}
+
+.onglets__liste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onglets__lien {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  color: var(--encre-douce);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    color var(--duree),
+    border-color var(--duree);
+
+  &:hover {
+    color: var(--encre);
+    border-bottom-color: var(--filet);
+  }
+}
+
+.onglets__lien--actif {
+  color: var(--encre);
+  border-bottom-color: var(--trait);
+
+  &:hover {
+    border-bottom-color: var(--trait);
+  }
+}
