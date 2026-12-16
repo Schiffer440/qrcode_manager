@@ -17,7 +17,7 @@ export function modeDemoDeTest(): ModeDemo & { reinitialisations: () => number }
       reinitialisations++;
     },
     coursDeTest: (maintenant = new Date()) => ({
-      intitule: 'Cours de test',
+      nomCours: 'Cours de test',
       debut: maintenant.toISOString(),
       fin: new Date(maintenant.getTime() + 60_000).toISOString(),
       promotionId: 1,

@@ -43,7 +43,8 @@ export interface Salle {
  */
 export interface Cours {
   id: number;
-  intitule: string;
+  /** Nom affiché du cours (colonne cours.nom_cours, migration V3), LIMITES_SAISIE.tailleMaxNomCours au plus. */
+  nomCours: string;
   /** Début et fin, toujours le même jour (stockés en jour + heures de Paris). */
   debut: string;
   fin: string;
@@ -76,14 +77,14 @@ export interface LigneEmargement {
 /** Historique d'un étudiant : ses émargements, avec le cours associé. */
 export interface EmargementEtudiant {
   id: number;
-  cours: Pick<Cours, 'id' | 'intitule' | 'debut' | 'fin'>;
+  cours: Pick<Cours, 'id' | 'nomCours' | 'debut' | 'fin'>;
   statut: StatutEmargement;
   signeLe: string | null;
 }
 
 /** Signature attendue d'un élève : il a été noté présent et le formateur a envoyé la demande. */
 export interface DemandeSignature {
-  cours: Pick<Cours, 'id' | 'intitule' | 'debut' | 'fin'>;
+  cours: Pick<Cours, 'id' | 'nomCours' | 'debut' | 'fin'>;
   demandeeLe: string;
 }
 
@@ -116,7 +117,7 @@ export interface LoginResponse {
 }
 
 export interface CreerCoursRequest {
-  intitule: string;
+  nomCours: string;
   /** Début et fin doivent tomber le même jour à l'heure de Paris. */
   debut: string;
   fin: string;
@@ -143,7 +144,7 @@ export interface QrToken {
 /** Réponse au scan : une intention de signature valable quelques minutes. */
 export interface ScanResponse {
   intentionId: string;
-  cours: Pick<Cours, 'id' | 'intitule' | 'debut' | 'fin'>;
+  cours: Pick<Cours, 'id' | 'nomCours' | 'debut' | 'fin'>;
   expireLe: string;
 }
 
@@ -153,9 +154,115 @@ export interface SignatureRequest {
   signature: TraceSignature;
 }
 
+// ---- Administration (ADR 0012) : réservée au rôle ADMIN, sauf la lecture des promos et des salles ----
+
+/**
+ * Limites des champs saisis dans l'administration, vérifiées par le back (400 au-delà).
+ * Mêmes valeurs que backend/.../dto/LimitesSaisie.java : les modifier des deux côtés à la fois.
+ */
+export const LIMITES_SAISIE = {
+  /** Nom ou prénom d'une personne. */
+  tailleMaxNom: 100,
+  tailleMaxMail: 254,
+  tailleMinMotDePasse: 8,
+  tailleMaxMotDePasse: 100,
+  /**
+   * BCrypt n'utilise que 72 octets : au-delà, le back refuse (400 « Le mot de passe est trop long. »,
+   * sans `champs`). En UTF-8, une lettre accentuée compte deux octets.
+   */
+  tailleMaxMotDePasseOctets: 72,
+  tailleMaxNomPromotion: 100,
+  numeroSalleMax: 99_999,
+  /** Nom d'un cours (colonne cours.nom_cours). */
+  tailleMaxNomCours: 200,
+  /** Fichier d'import CSV ; au-delà, le back répond 413. */
+  tailleMaxFichierImportOctets: 256 * 1024,
+} as const;
+
+/** Élèves par fichier d'import CSV ; au-delà, le fichier entier est refusé. */
+export const IMPORT_MAX_ELEVES = 100;
+
+/** Promo telle que l'affichent les listes : avec sa salle attitrée et son effectif. */
+export interface PromotionDetaillee extends Promotion {
+  /** Salle proposée par défaut à la création d'un cours de la promo ; null si aucune. */
+  salle: Salle | null;
+  /** Élèves actuellement inscrits dans la promo. */
+  nombreEleves: number;
+}
+
+/** Formateur. Son id est celui de son compte, comme `Cours.prof.id`. */
+export type Prof = Pick<Compte, 'id' | 'nom' | 'prenom' | 'mail'>;
+
+/** Élève, toujours inscrit dans une promo. Son id est celui de son compte, comme `LigneEmargement.etudiant.id`. */
+export interface Eleve extends Pick<Compte, 'id' | 'nom' | 'prenom' | 'mail'> {
+  promotion: Promotion;
+}
+
+/** Élève d'une promo vu par un formateur (espace formateur) : sans son mail. */
+export type ElevePromo = Pick<Compte, 'id' | 'nom' | 'prenom'>;
+
+/** Création ou modification d'une promo. */
+export interface PromotionRequest {
+  nom: string;
+  /** Salle attitrée, ou null pour aucune. */
+  salleId: number | null;
+}
+
+/** Création ou modification d'une salle. */
+export interface SalleRequest {
+  numero: number;
+}
+
+/**
+ * Création d'un formateur : son compte et sa fiche, en une fois. Le mot de passe provisoire est
+ * choisi par l'administration, qui le lui transmet ; le back le hache (BCrypt) et ne le renvoie jamais.
+ */
+export interface CreerProfRequest {
+  nom: string;
+  prenom: string;
+  /** Unique sans tenir compte de la casse ; enregistré en minuscules. */
+  mail: string;
+  motDePasse: string;
+}
+
+export interface ModifierProfRequest {
+  nom: string;
+  prenom: string;
+  mail: string;
+  /** Nouveau mot de passe provisoire, ou null pour garder l'actuel. */
+  motDePasse: string | null;
+}
+
+export interface CreerEleveRequest extends CreerProfRequest {
+  promotionId: number;
+}
+
+/** Changer de promo ne modifie pas les feuilles d'émargement déjà ouvertes (liste figée, ADR 0007). */
+export interface ModifierEleveRequest extends ModifierProfRequest {
+  promotionId: number;
+}
+
+/**
+ * Élève créé par import CSV. Le mot de passe provisoire, généré par le serveur, n'est renvoyé
+ * qu'ici, une seule fois (il n'est stocké que haché) : l'administration le transmet à l'élève.
+ */
+export interface EleveImporte extends Eleve {
+  motDePasseProvisoire: string;
+}
+
+/** Ligne à corriger dans un fichier d'import refusé ; `ligne` est le numéro dans le fichier (en-tête = 1). */
+export interface ErreurLigneImport {
+  ligne: number;
+  message: string;
+}
+
 /** Corps d'erreur renvoyé par l'API (format RFC 9457 « problem details », natif dans Spring). */
 export interface ProblemDetail {
   status: number;
   title: string;
   detail?: string;
+  /** 400 de validation d'un formulaire : un message par champ invalide (clé = nom du champ de la requête). */
+  champs?: Record<string, string>;
+  /** 400 d'un import CSV refusé : toutes les lignes à corriger. Aucun élève n'a été créé. */
+  lignes?: ErreurLigneImport[];
 }

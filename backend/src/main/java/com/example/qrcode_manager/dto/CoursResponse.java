@@ -5,6 +5,7 @@ import java.time.LocalTime;
 
 public record CoursResponse(
     Long id,
+    String nomCours,
     LocalTime heureDebut,
     LocalTime heureFin,
     LocalDate jour,

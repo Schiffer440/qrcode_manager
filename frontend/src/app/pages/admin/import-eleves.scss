@@ -1,0 +1,27 @@
+.import {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--encre);
+}
+
+.import__explication {
+  max-width: 44rem;
+  margin-top: 0.5rem;
+  color: var(--encre-douce);
+}
+
+.import__lignes {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--erreur);
+}
+
+.import__resultat {
+  margin-top: 1.25rem;
+}
+
+.import__mot-de-passe {
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: var(--texte-m);
+  letter-spacing: 0.04em;
+}

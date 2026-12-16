@@ -12,7 +12,7 @@
     </div>
     @for (demande of demandesReportees(); track demande.cours.id) {
       <div class="signatures__rappel">
-        <p>Votre signature est attendue pour {{ demande.cours.intitule }}.</p>
+        <p>Votre signature est attendue pour {{ demande.cours.nomCours }}.</p>
         <button type="button" class="bouton bouton--principal" (click)="signerMaintenant(demande)">
           Signer maintenant
         </button>
@@ -84,10 +84,10 @@
                     <h3 class="cours__intitule">
                       @if (compte.role === 'PROF') {
                         <a class="cours__lien" [routerLink]="['/cours', cours.id]">{{
-                          cours.intitule
+                          cours.nomCours
                         }}</a>
                       } @else {
-                        {{ cours.intitule }}
+                        {{ cours.nomCours }}
                       }
                     </h3>
                     <p class="cours__detail">
@@ -116,6 +116,17 @@
       }
     </section>
   } @else {
-    <p class="accueil__vide">L'espace administration n'est pas encore disponible.</p>
+    <nav class="rubriques" aria-labelledby="rubriques-titre">
+      <h2 id="rubriques-titre" class="cours__titre">Administration</h2>
+      <ul class="rubriques__liste">
+        @for (onglet of ongletsAdmin; track onglet.chemin) {
+          <li>
+            <a class="rubriques__lien" [routerLink]="['/admin', onglet.chemin]">{{
+              onglet.libelle
+            }}</a>
+          </li>
+        }
+      </ul>
+    </nav>
   }
 </main>

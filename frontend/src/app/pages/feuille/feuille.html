@@ -17,7 +17,7 @@
 
   @if (chargement().etat === 'pret') {
     @if (cours(); as c) {
-      <h1 class="feuille__titre">{{ c.intitule }}</h1>
+      <h1 class="feuille__titre">{{ c.nomCours }}</h1>
       <p class="feuille__infos">
         {{ jour(c.debut) }}, de {{ heure(c.debut) }} à {{ heure(c.fin) }}. Salle
         {{ c.salle.numero }}, {{ c.promotion.nom }}.
@@ -66,7 +66,7 @@
           <caption class="lecteur-seulement">
             Feuille d'émargement de
             {{
-              c.intitule
+              c.nomCours
             }}
           </caption>
           <thead>

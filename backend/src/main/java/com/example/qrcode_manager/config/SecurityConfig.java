@@ -87,10 +87,13 @@ public class SecurityConfig {
                 .requestMatchers("/api/comptes/**", "/api/profs/**", "/api/eleves/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/promotions/**", "/api/salles/**").authenticated()
                 .requestMatchers("/api/promotions/**", "/api/salles/**").hasRole("ADMIN")
-                // Signature par l'étudiant. Attention : la route prend encore l'id de l'élève dans l'URL,
-                // il faut vérifier dans le service que c'est bien celui du jeton (ADR 0011).
+                // Signature par l'étudiant. La route prend encore l'id de l'élève dans l'URL :
+                // EmargementService.signer vérifie que c'est bien celui du jeton (ADR 0011).
                 .requestMatchers(HttpMethod.PUT, "/api/emargements/*/eleves/*/signer").hasRole("ETUDIANT")
-                // Lecture des cours : tout compte connecté ; tout le reste (création, feuille) : formateur.
+                // Espace du formateur (lecture) : ses promos et leurs élèves, formateur tiré du jeton.
+                .requestMatchers(HttpMethod.GET, "/api/me/promotions", "/api/me/promotions/*/eleves").hasRole("PROF")
+                // Lecture des cours : tout compte connecté, filtrée par CoursService (ses cours, ceux de sa promo) ;
+                // tout le reste (création, feuille) : formateur, et seulement sur ses propres cours.
                 .requestMatchers(HttpMethod.GET, "/api/cours", "/api/cours/*").authenticated()
                 .requestMatchers("/api/cours/**", "/api/emargements/**").hasRole("PROF")
                 // Tout le reste est refusé : une nouvelle route doit être ajoutée ici volontairement,

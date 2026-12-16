@@ -1,0 +1,162 @@
+<section aria-labelledby="titre-formateurs">
+  <div class="onglet__entete">
+    <h2 id="titre-formateurs" class="onglet__titre">
+      Formateurs
+      <span class="onglet__nombre"
+        >({{ visibles().length
+        }}{{ visibles().length !== elements().length ? ' sur ' + elements().length : '' }})</span
+      >
+    </h2>
+    <button
+      type="button"
+      class="bouton bouton--principal"
+      [disabled]="edition() !== null"
+      (click)="ouvrirCreation()"
+    >
+      Ajouter un formateur
+    </button>
+  </div>
+
+  <div role="status">
+    @if (annonce(); as message) {
+      <p class="onglet__annonce">{{ message }}</p>
+    }
+  </div>
+  <div role="alert">
+    @if (erreurAction(); as message) {
+      <p class="onglet__erreur">{{ message }}</p>
+    }
+  </div>
+
+  @if (edition(); as e) {
+    <form
+      class="formulaire"
+      [formGroup]="formulaire"
+      (ngSubmit)="enregistrer()"
+      novalidate
+      aria-labelledby="titre-formulaire-formateur"
+    >
+      <h3 id="titre-formulaire-formateur" class="formulaire__titre">
+        {{ e.mode === 'creation' ? 'Nouveau formateur' : 'Modifier ' + nom(e.element) }}
+      </h3>
+      <div class="formulaire__champs">
+        <app-champs-personne
+          prefixe="formateur"
+          [groupe]="formulaire"
+          [erreur]="erreurPersonne"
+          [motDePasseObligatoire]="e.mode === 'creation'"
+          (generer)="generer()"
+        />
+      </div>
+      <div role="alert">
+        @if (erreurFormulaire(); as message) {
+          <p class="formulaire__erreur">{{ message }}</p>
+        }
+      </div>
+      <div class="formulaire__actions">
+        <button type="submit" class="bouton bouton--principal" [disabled]="envoiEnCours()">
+          {{ envoiEnCours() ? 'Enregistrement…' : 'Enregistrer' }}
+        </button>
+        <button type="button" class="bouton bouton--lien" (click)="fermer()">Annuler</button>
+      </div>
+    </form>
+  }
+
+  <div class="onglet__outils">
+    <div class="champ">
+      <label class="champ__libelle" for="recherche-formateurs">Rechercher un formateur</label>
+      <input
+        id="recherche-formateurs"
+        type="search"
+        class="champ__saisie"
+        autocomplete="off"
+        [value]="recherche()"
+        (input)="recherche.set($any($event.target).value)"
+      />
+    </div>
+  </div>
+
+  @switch (etat()) {
+    @case ('chargement') {
+      <p class="onglet__message" aria-live="polite">Chargement des formateurs…</p>
+    }
+    @case ('erreur') {
+      <div class="onglet__message" role="alert">
+        <p>Les formateurs n'ont pas pu être chargés.</p>
+        <button type="button" class="bouton bouton--lien" (click)="charger()">Réessayer</button>
+      </div>
+    }
+    @case ('pret') {
+      @if (visibles().length === 0) {
+        <p class="onglet__message">
+          {{
+            elements().length === 0
+              ? 'Aucun formateur pour le moment.'
+              : 'Aucun formateur ne correspond à la recherche.'
+          }}
+        </p>
+      } @else {
+        <table class="tableau">
+          <caption class="lecteur-seulement">
+            Liste des formateurs
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Formateur</th>
+              <th scope="col">Adresse mail</th>
+              <th scope="col"><span class="lecteur-seulement">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (prof of visibles(); track prof.id) {
+              <tr>
+                <th scope="row">{{ prof.nom }} {{ prof.prenom }}</th>
+                <td data-libelle="Mail" class="tableau__secondaire">{{ prof.mail }}</td>
+                <td class="tableau__actions">
+                  @if (aSupprimer()?.id === prof.id) {
+                    <span class="confirmation">
+                      <span>Supprimer {{ nom(prof) }} ?</span>
+                      <button
+                        type="button"
+                        class="bouton bouton--danger"
+                        appFocusInitial
+                        [disabled]="suppressionEnCours()"
+                        (click)="confirmerSuppression()"
+                      >
+                        Confirmer la suppression
+                      </button>
+                      <button
+                        type="button"
+                        class="bouton bouton--lien"
+                        (click)="annulerSuppression()"
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Modifier ' + nom(prof)"
+                      (click)="ouvrirModification(prof)"
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Supprimer ' + nom(prof)"
+                      (click)="demanderSuppression(prof)"
+                    >
+                      Supprimer
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  }
+</section>

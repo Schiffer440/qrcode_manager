@@ -1,5 +1,8 @@
 package com.example.qrcode_manager.controller;
 
+import com.example.qrcode_manager.config.CompteConnecte;
+import org.springframework.security.core.Authentication;
+
 import com.example.qrcode_manager.dto.EmargementEleveResponse;
 import com.example.qrcode_manager.dto.EmargementResponse;
 import com.example.qrcode_manager.service.EmargementService;
@@ -13,11 +16,11 @@ public class EmargementController {
     public EmargementController(EmargementService service) { this.service = service; }
 
     @GetMapping("/{id}/eleves")
-    public List<EmargementEleveResponse> findEleves(@PathVariable Long id) { return service.findEleves(id); }
+    public List<EmargementEleveResponse> findEleves(@PathVariable Long id, Authentication authentification) { return service.findEleves(id, CompteConnecte.de(authentification).id()); }
 
     @PutMapping("/{emargementId}/eleves/{eleveId}/signer")
-    public EmargementEleveResponse signer(@PathVariable Long emargementId, @PathVariable Long eleveId) { return service.signer(emargementId, eleveId); }
+    public EmargementEleveResponse signer(@PathVariable Long emargementId, @PathVariable Long eleveId, Authentication authentification) { return service.signer(emargementId, eleveId, CompteConnecte.de(authentification).id()); }
 
     @PutMapping("/{id}/cloturer")
-    public EmargementResponse cloturer(@PathVariable Long id) { return service.cloturer(id); }
+    public EmargementResponse cloturer(@PathVariable Long id, Authentication authentification) { return service.cloturer(id, CompteConnecte.de(authentification).id()); }
 }

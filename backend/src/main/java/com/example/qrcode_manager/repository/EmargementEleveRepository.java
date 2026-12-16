@@ -11,6 +11,9 @@ public interface EmargementEleveRepository extends JpaRepository<EmargementEleve
     List<EmargementEleve> findByEmargement_Id(Long emargementId);
     Optional<EmargementEleve> findByEmargement_IdAndEleve_Id(Long emargementId, Long eleveId);
 
+    /** L'élève figure-t-il sur au moins une feuille d'émargement ? (Il ne peut alors plus être supprimé.) */
+    boolean existsByEleve_Id(Long eleveId);
+
     @Query("""
         SELECT ee FROM EmargementEleve ee
         JOIN FETCH ee.eleve e

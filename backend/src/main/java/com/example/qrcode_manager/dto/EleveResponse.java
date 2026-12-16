@@ -1,6 +1,7 @@
 package com.example.qrcode_manager.dto;
 
-public record EleveResponse(
-    Long id, Long compteId, String nom, String prenom, String mail,
-    Long promotionId, String promotionNom
-) {}
+/**
+ * Élève (contrat : {@code Eleve}). L'id est celui de son compte, comme {@code LigneEmargement.etudiant.id}.
+ * Jamais de mot de passe.
+ */
+public record EleveResponse(Long id, String nom, String prenom, String mail, PromotionResponse promotion) {}

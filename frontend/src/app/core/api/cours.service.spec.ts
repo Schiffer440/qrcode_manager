@@ -39,7 +39,7 @@ describe('CoursService (contre les mocks MSW)', () => {
 
     const cours = await firstValueFrom(service.duJour(aujourdhui()));
 
-    expect(cours.map((c) => c.intitule)).toEqual(['Architecture logicielle', 'Tests automatisés']);
+    expect(cours.map((c) => c.nomCours)).toEqual(['Architecture logicielle', 'Tests automatisés']);
   });
 
   it('ne renvoie rien pour un autre jour', async () => {
@@ -62,7 +62,7 @@ describe('CoursService (contre les mocks MSW)', () => {
 
     const erreur = await firstValueFrom(
       service.creer({
-        intitule: 'Cours pirate',
+        nomCours: 'Cours pirate',
         debut: '2026-12-15T09:00:00Z',
         fin: '2026-12-15T10:00:00Z',
         promotionId: 1,
@@ -84,14 +84,14 @@ describe('CoursService (contre les mocks MSW)', () => {
 
   it.each([
     ['des dates illisibles', { debut: 'pas une date', fin: 'pas une date' }],
-    ['un intitulé trop long', { intitule: 'x'.repeat(201) }],
+    ['un nom de cours trop long', { nomCours: 'x'.repeat(201) }],
   ])('refuse la création avec %s (400)', async (_cas, champs) => {
     connecter('prof@ecole.fr');
     const maintenant = new Date();
 
     const erreur = await firstValueFrom(
       service.creer({
-        intitule: 'Cours',
+        nomCours: 'Cours',
         debut: maintenant.toISOString(),
         fin: new Date(maintenant.getTime() + 60_000).toISOString(),
         promotionId: 1,

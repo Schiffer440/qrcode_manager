@@ -1,0 +1,212 @@
+<section aria-labelledby="titre-eleves">
+  <div class="onglet__entete">
+    <h2 id="titre-eleves" class="onglet__titre">
+      Élèves
+      <span class="onglet__nombre"
+        >({{ visiblesFiltres().length
+        }}{{
+          visiblesFiltres().length !== elements().length ? ' sur ' + elements().length : ''
+        }})</span
+      >
+    </h2>
+    <button
+      type="button"
+      class="bouton bouton--principal"
+      [disabled]="edition() !== null"
+      (click)="ouvrirCreation()"
+    >
+      Ajouter un élève
+    </button>
+  </div>
+
+  <div role="status">
+    @if (annonce(); as message) {
+      <p class="onglet__annonce">{{ message }}</p>
+    }
+  </div>
+  <div role="alert">
+    @if (erreurAction(); as message) {
+      <p class="onglet__erreur">{{ message }}</p>
+    }
+  </div>
+
+  @if (edition(); as e) {
+    <form
+      class="formulaire"
+      [formGroup]="formulaire"
+      (ngSubmit)="enregistrer()"
+      novalidate
+      aria-labelledby="titre-formulaire-eleve"
+    >
+      <h3 id="titre-formulaire-eleve" class="formulaire__titre">
+        {{ e.mode === 'creation' ? 'Nouvel élève' : 'Modifier ' + nom(e.element) }}
+      </h3>
+      <div class="formulaire__champs">
+        <app-champs-personne
+          prefixe="eleve"
+          [groupe]="formulaire"
+          [erreur]="erreurPersonne"
+          [motDePasseObligatoire]="e.mode === 'creation'"
+          (generer)="generer()"
+        />
+        @let erreurPromo = erreurChamp('promotionId', messagesPromo);
+        <div class="champ">
+          <label class="champ__libelle" for="eleve-promo">Promo</label>
+          <select
+            id="eleve-promo"
+            class="champ__saisie"
+            formControlName="promotionId"
+            [attr.aria-invalid]="erreurPromo ? 'true' : null"
+            [attr.aria-describedby]="
+              'eleve-promo-aide' + (erreurPromo ? ' eleve-promo-erreur' : '')
+            "
+          >
+            <option value="">Choisir une promo</option>
+            @for (promo of promotions(); track promo.id) {
+              <option [value]="promo.id">{{ promo.nom }}</option>
+            }
+          </select>
+          <p id="eleve-promo-aide" class="champ__aide">
+            Changer de promo ne modifie pas les feuilles d'émargement déjà ouvertes.
+          </p>
+          @if (erreurPromo) {
+            <p id="eleve-promo-erreur" class="champ__erreur">{{ erreurPromo }}</p>
+          }
+        </div>
+      </div>
+      <div role="alert">
+        @if (erreurFormulaire(); as message) {
+          <p class="formulaire__erreur">{{ message }}</p>
+        }
+      </div>
+      <div class="formulaire__actions">
+        <button type="submit" class="bouton bouton--principal" [disabled]="envoiEnCours()">
+          {{ envoiEnCours() ? 'Enregistrement…' : 'Enregistrer' }}
+        </button>
+        <button type="button" class="bouton bouton--lien" (click)="fermer()">Annuler</button>
+      </div>
+    </form>
+  }
+
+  <div class="onglet__outils">
+    <div class="champ">
+      <label class="champ__libelle" for="filtre-promo">Promo</label>
+      <select
+        id="filtre-promo"
+        class="champ__saisie"
+        [value]="filtrePromo() === null ? '' : filtrePromo()"
+        (change)="filtrer($any($event.target).value)"
+      >
+        <option value="">Toutes les promos</option>
+        @for (promo of promotions(); track promo.id) {
+          <option [value]="promo.id" [selected]="promo.id === filtrePromo()">
+            {{ promo.nom }}
+          </option>
+        }
+      </select>
+    </div>
+    <div class="champ">
+      <label class="champ__libelle" for="recherche-eleves">Rechercher un élève</label>
+      <input
+        id="recherche-eleves"
+        type="search"
+        class="champ__saisie"
+        autocomplete="off"
+        [value]="recherche()"
+        (input)="recherche.set($any($event.target).value)"
+      />
+    </div>
+  </div>
+
+  @switch (etat()) {
+    @case ('chargement') {
+      <p class="onglet__message" aria-live="polite">Chargement des élèves…</p>
+    }
+    @case ('erreur') {
+      <div class="onglet__message" role="alert">
+        <p>Les élèves n'ont pas pu être chargés.</p>
+        <button type="button" class="bouton bouton--lien" (click)="charger()">Réessayer</button>
+      </div>
+    }
+    @case ('pret') {
+      @if (visiblesFiltres().length === 0) {
+        <p class="onglet__message">
+          {{
+            elements().length === 0
+              ? 'Aucun élève pour le moment.'
+              : 'Aucun élève ne correspond à ces critères.'
+          }}
+        </p>
+      } @else {
+        <table class="tableau">
+          <caption class="lecteur-seulement">
+            Liste des élèves
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Élève</th>
+              <th scope="col">Adresse mail</th>
+              <th scope="col">Promo</th>
+              <th scope="col"><span class="lecteur-seulement">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (eleve of visiblesFiltres(); track eleve.id) {
+              <tr>
+                <th scope="row">{{ eleve.nom }} {{ eleve.prenom }}</th>
+                <td data-libelle="Mail" class="tableau__secondaire">{{ eleve.mail }}</td>
+                <td data-libelle="Promo">{{ eleve.promotion.nom }}</td>
+                <td class="tableau__actions">
+                  @if (aSupprimer()?.id === eleve.id) {
+                    <span class="confirmation">
+                      <span>Supprimer {{ nom(eleve) }} ?</span>
+                      <button
+                        type="button"
+                        class="bouton bouton--danger"
+                        appFocusInitial
+                        [disabled]="suppressionEnCours()"
+                        (click)="confirmerSuppression()"
+                      >
+                        Confirmer la suppression
+                      </button>
+                      <button
+                        type="button"
+                        class="bouton bouton--lien"
+                        (click)="annulerSuppression()"
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Modifier ' + nom(eleve)"
+                      (click)="ouvrirModification(eleve)"
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Supprimer ' + nom(eleve)"
+                      (click)="demanderSuppression(eleve)"
+                    >
+                      Supprimer
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  }
+
+  <app-import-eleves
+    [promotions]="promotions()"
+    [promotionInitiale]="filtrePromo()"
+    (importe)="apresImport()"
+  />
+</section>
