@@ -47,6 +47,17 @@
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 
+		<!-- Authentification (ADR 0011) : Spring Security, BCrypt, jetons JWT signés HMAC.
+		     Noms des starters de Spring Boot 4 : l'ancien spring-boot-starter-oauth2-resource-server est déprécié. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
+
 		<!-- PostgreSQL / Supabase -->
 		<dependency>
 			<groupId>org.postgresql</groupId>

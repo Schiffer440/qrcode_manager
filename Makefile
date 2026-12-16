@@ -35,8 +35,15 @@ check: ## Vérifie que les outils nécessaires sont installés
 	@command -v node >/dev/null && echo "✓ Node $$(node -v) (facultatif, pour travailler hors Docker)" || echo "• Node absent : facultatif si tout passe par Docker"
 	@command -v java >/dev/null && echo "✓ Java présent (facultatif, pour travailler hors Docker)" || echo "• Java absent : facultatif si tout passe par Docker"
 
-setup: check ## Prépare le projet : crée le .env puis construit les images
+setup: check ## Prépare le projet : crée le .env (avec un secret JWT propre à ce poste) puis construit les images
 	@test -f .env || { cp .env.example .env && echo "✓ .env créé à partir de .env.example"; }
+	@# Secret de signature des jetons (ADR 0011) : généré ici, jamais copié d'un fichier commité.
+	@# Relançable sans risque : un secret déjà présent dans .env est conservé.
+	@if ! grep -Eq '^JWT_SECRET=.{32,}' .env; then \
+	  secret=$$(head -c 48 /dev/urandom | base64 | tr -d '\n'); \
+	  grep -v '^JWT_SECRET=' .env > .env.tmp && echo "JWT_SECRET=$$secret" >> .env.tmp && mv .env.tmp .env; \
+	  echo "✓ JWT_SECRET généré dans .env"; \
+	fi
 	$(COMPOSE) build
 	@printf "\n✓ Prêt. Lancez « make dev » (ou « make up »).\n"
 

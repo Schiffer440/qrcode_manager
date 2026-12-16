@@ -53,7 +53,8 @@ Front : http://localhost:4200 · API : http://localhost:8080/api · Mailpit : ht
 - Les droits sont vérifiés **côté back**. Un guard Angular n'est qu'un confort d'interface.
 - Un étudiant n'accède qu'à ses propres données ; un prof qu'à ses cours.
 - Le jeton de QR code est signé côté serveur (HMAC, secret jamais exposé). Le format des mocks est volontairement prévisible : ne pas le reprendre.
-- Mots de passe hachés (BCrypt). Aucun secret dans le code : tout passe par `.env` (ignoré par git).
+- Mots de passe hachés (BCrypt) **par le back** ; le front les envoie en clair dans HTTPS. Aucun secret dans le code : tout passe par `.env` (ignoré par git).
+- Connexion (ADR 0011) : jeton JWT signé HMAC avec `JWT_SECRET`, valable 8 h. Le secret est généré dans `.env` par `make setup`, n'a de valeur par défaut nulle part, et le back refuse de démarrer sans. Les rôles par route sont dans `config/SecurityConfig.java` : **toute route non déclarée est refusée**, une nouvelle route doit y être ajoutée avec son rôle. Le compte est relu en base à chaque requête ; l'identité vient toujours du jeton, jamais d'un id passé dans la requête. Comptes de démo en local : ceux des mocks, mot de passe `demo1234`.
 
 ### Base de données
 Migrations Flyway dans `backend/src/main/resources/db/migration` : le dépôt est la référence du schéma, plus de modification dans le dashboard Supabase (ADR 0010). Une migration appliquée ne se modifie jamais : on en écrit une nouvelle. Données de démo dans `db/demo`, chargées en local uniquement.

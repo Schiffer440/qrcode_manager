@@ -21,7 +21,8 @@ public class Compte {
     @Column(name = "mail", nullable = false, unique = true)
     private String mail;
 
-    // La colonne existante s'appelle "mdp". Elle reçoit la valeur préparée par le frontend.
+    // Colonne "mdp" : haché BCrypt calculé par le back (CompteService), jamais le mot de passe lui-même.
+    // Le front envoie le mot de passe en clair dans HTTPS ; il ne hache rien (ADR 0011).
     @Column(name = "mdp", nullable = false)
     private String passwordHash;
 
