@@ -29,7 +29,7 @@ public class Cours {
     private LocalDate jour;
 
     @Column(name = "nom_cours", nullable = false)
-    private NomCours nomCours;
+    private String nomCours;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "salle", nullable = false)
