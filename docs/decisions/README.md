@@ -15,6 +15,7 @@ Une fiche par décision technique importante. Elles servent à garder la trace d
 | [0009](0009-signature-depuis-l-app.md) | Signature depuis l'app, présence confirmée par le formateur | Proposée |
 | [0010](0010-migrations-flyway-import-supabase.md) | Migrations Flyway, schéma initial importé de Supabase | Proposée |
 | [0011](0011-authentification-jwt-spring-security.md) | Authentification : Spring Security, BCrypt et jeton JWT | Proposée |
+| [0012](0012-espace-administration.md) | Espace d'administration : référentiels, comptes et import CSV | Proposée |
 
 **Statuts** : Proposée (en discussion) → Acceptée → éventuellement Remplacée (par une nouvelle fiche, qu'on référence).
 

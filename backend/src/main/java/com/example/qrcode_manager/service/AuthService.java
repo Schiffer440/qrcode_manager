@@ -27,7 +27,7 @@ import org.springframework.web.ErrorResponseException;
 public class AuthService {
 
     /** BCrypt n'utilise que les 72 premiers octets : au-delà, le mot de passe est refusé. */
-    public static final int TAILLE_MAX_MOT_DE_PASSE_OCTETS = 72;
+    public static final int TAILLE_MAX_MOT_DE_PASSE_OCTETS = com.example.qrcode_manager.dto.LimitesSaisie.TAILLE_MAX_MOT_DE_PASSE_OCTETS;
 
     private final CompteRepository comptes;
     private final EleveRepository eleves;

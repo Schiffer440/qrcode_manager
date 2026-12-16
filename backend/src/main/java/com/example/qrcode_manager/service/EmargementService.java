@@ -25,10 +25,14 @@ public class EmargementService {
         this.emargementRepository = emargementRepository; this.ligneRepository = ligneRepository; this.coursRepository = coursRepository; this.eleveRepository = eleveRepository;
     }
 
-    /** Cree la feuille unique du cours et pre-cree une ligne pour chaque eleve de sa promotion. */
+    /**
+     * Cree la feuille unique du cours et pre-cree une ligne pour chaque eleve de sa promotion.
+     * Reserve au formateur du cours (403 sinon).
+     */
     @Transactional
-    public EmargementResponse createOrGetForCours(Long coursId) {
+    public EmargementResponse createOrGetForCours(Long coursId, Long compteId) {
         Cours cours = coursRepository.findById(coursId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cours introuvable."));
+        CoursService.verifierFormateur(cours, compteId);
         Emargement emargement = emargementRepository.findByCours_Id(coursId).orElseGet(() -> {
             Emargement nouveau = new Emargement();
             nouveau.setCours(cours);
@@ -56,21 +60,30 @@ public class EmargementService {
     }
 
     @Transactional(readOnly = true)
-    public EmargementResponse findByCours(Long coursId) {
+    public EmargementResponse findByCours(Long coursId, Long compteId) {
+        Cours cours = coursRepository.findById(coursId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cours introuvable."));
+        CoursService.verifierFormateur(cours, compteId);
         Emargement emargement = emargementRepository.findByCours_Id(coursId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Aucune feuille d'émargement pour ce cours."));
         return toResponse(emargement);
     }
 
     @Transactional(readOnly = true)
-    public List<EmargementEleveResponse> findEleves(Long emargementId) {
-        ensureEmargementExists(emargementId);
+    public List<EmargementEleveResponse> findEleves(Long emargementId, Long compteId) {
+        CoursService.verifierFormateur(ensureEmargementExists(emargementId).getCours(), compteId);
         return ligneRepository.findDetailsByEmargementId(emargementId).stream().map(this::toLigneResponse).toList();
     }
 
     @Transactional
-    public EmargementEleveResponse signer(Long emargementId, Long eleveId) {
+    public EmargementEleveResponse signer(Long emargementId, Long eleveId, Long compteId) {
         Emargement emargement = ensureEmargementExists(emargementId);
+        // L'eleve de l'URL doit etre celui du jeton : sinon, un etudiant signerait a la place d'un autre.
+        boolean sonPropreCompte = eleveRepository.findById(eleveId)
+            .map(e -> e.getCompte().getId().equals(compteId))
+            .orElse(false);
+        if (!sonPropreCompte) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne pouvez signer que pour vous-même.");
+        }
         if (Boolean.TRUE.equals(emargement.getValide())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette feuille d'émargement est clôturée.");
         }
@@ -84,8 +97,9 @@ public class EmargementService {
     }
 
     @Transactional
-    public EmargementResponse cloturer(Long emargementId) {
+    public EmargementResponse cloturer(Long emargementId, Long compteId) {
         Emargement emargement = ensureEmargementExists(emargementId);
+        CoursService.verifierFormateur(emargement.getCours(), compteId);
         emargement.setValide(true);
         return toResponse(emargement);
     }

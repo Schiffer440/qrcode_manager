@@ -13,6 +13,38 @@
   text-decoration: none;
 }
 
+.entete__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+  margin-right: auto;
+}
+
+.entete__lien {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.625rem;
+  color: var(--encre-douce);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--encre);
+    text-decoration: underline;
+    text-decoration-color: var(--trait);
+    text-underline-offset: 0.25em;
+  }
+}
+
+.entete__lien--actif {
+  color: var(--encre);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--trait);
+  text-underline-offset: 0.35em;
+}
+
 .entete__compte {
   display: flex;
   align-items: center;

@@ -21,12 +21,11 @@ test.describe('Accueil', () => {
     await expect(page.getByText("une fenêtre s'ouvrira ici pour signer")).toBeVisible();
   });
 
-  test("indique à l'administration qu'aucun écran n'est encore prêt", async ({ page }) => {
+  test("propose à l'administration ses quatre rubriques", async ({ page }) => {
     await seConnecter(page, 'admin@ecole.fr');
 
-    await expect(
-      page.getByText("L'espace administration n'est pas encore disponible."),
-    ).toBeVisible();
+    const rubriques = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');
+    await expect(rubriques).toHaveText(['Promos', 'Salles', 'Formateurs', 'Élèves']);
     await expect(page.getByRole('heading', { level: 3 })).toHaveCount(0);
   });
 

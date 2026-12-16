@@ -17,7 +17,7 @@ function coursDeTest(maintenant = new Date()): CreerCoursRequest {
   finDeJournee.setHours(23, 59, 0, 0);
   const fin = new Date(Math.min(debut.getTime() + DUREE_COURS_TEST_MS, finDeJournee.getTime()));
   return {
-    intitule: `Cours de test de ${heureParis(debut)}`,
+    nomCours: `Cours de test de ${heureParis(debut)}`,
     debut: debut.toISOString(),
     fin: fin.toISOString(),
     promotionId: db.promotions[0].id,

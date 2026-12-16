@@ -45,13 +45,22 @@ describe("Page d'accueil", () => {
     expect(page.textContent).toContain("une fenêtre s'ouvrira ici pour signer");
   });
 
-  it("n'interroge pas les cours pour l'administration", async () => {
+  it("propose à l'administration ses rubriques, sans interroger les cours", async () => {
     connecterEnTantQue('admin@ecole.fr');
+    let appelsCours = 0;
+    server.use(http.get('/api/cours', () => (appelsCours++, HttpResponse.json([]))));
 
     const { page } = await ouvrir('/');
 
-    expect(page.textContent).toContain("L'espace administration n'est pas encore disponible.");
+    const liens = [...page.querySelectorAll<HTMLAnchorElement>('.rubriques a')];
+    expect(liens.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Promos', '/admin/promos'],
+      ['Salles', '/admin/salles'],
+      ['Formateurs', '/admin/formateurs'],
+      ['Élèves', '/admin/eleves'],
+    ]);
     expect(page.querySelector('.cours')).toBeNull();
+    expect(appelsCours).toBe(0);
   });
 
   it("indique quand il n'y a aucun cours", async () => {
@@ -135,7 +144,7 @@ describe("Page d'accueil en mode démo", () => {
     await harness.fixture.whenStable();
 
     const cree = db.cours.at(-1)!;
-    expect(cree.intitule).toBe('Cours de test');
+    expect(cree.nomCours).toBe('Cours de test');
     expect(TestBed.inject(Router).url).toBe(`/cours/${cree.id}`);
   });
 });

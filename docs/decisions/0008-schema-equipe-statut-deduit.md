@@ -5,6 +5,8 @@
 
 ## Contexte
 L'équipe a arrêté son schéma (tables `compte`, `eleve`, `prof`, `promotion`, `salle`, `cours`, `emargement`, `emargement_eleve`). Il est plus simple que la proposition de l'ADR 0007 : pas de colonne `statut`, pas de journal `emargement_log`, un booléen `validite` sur la session d'émargement, et les heures de cours en `date` + `time`.
+> Note du 2026-12-16 : l'intitulé du cours a finalement été ajouté par l'équipe sous le nom `cours.nom_cours` (contrat : `Cours.nomCours`), repris par la migration V3 ; voir [ADR 0012](0012-espace-administration.md).
+
 Il lui manquait trois éléments sans lesquels le contrat d'API ne tient pas : l'intitulé du cours, la signature, et une unicité correcte sur `emargement_eleve` (le diagramme rendait `eleve_id` unique seul).
 
 ## Décision

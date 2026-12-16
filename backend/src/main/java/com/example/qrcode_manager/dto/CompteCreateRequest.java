@@ -6,8 +6,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record CompteCreateRequest(
-    /** Seulement les trois rôles connus, sans tenir compte de la casse (enregistré en majuscules). */
-    @NotBlank @Pattern(regexp = "(?i)ETUDIANT|PROF|ADMIN", message = "Rôle attendu : ETUDIANT, PROF ou ADMIN")
+    /**
+     * Seulement ADMIN (casse ignorée) : un formateur ou un élève se crée par /api/profs ou /api/eleves,
+     * qui créent aussi sa fiche. Sinon on obtiendrait un compte sans fiche, absent des listes (ADR 0012).
+     */
+    @NotBlank @Pattern(regexp = "(?i)ADMIN", message = "Cette route ne crée que des comptes ADMIN : utilisez /api/profs ou /api/eleves")
     String role,
     @NotBlank String nom,
     @NotBlank String prenom,

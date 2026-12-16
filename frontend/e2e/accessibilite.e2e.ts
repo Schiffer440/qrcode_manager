@@ -52,6 +52,50 @@ test.describe('Accessibilité et mise en page', () => {
     expect(await debordeHorizontalement(alice)).toBe(false);
   });
 
+  test("espace d'administration conforme WCAG AA, formulaires et refus affichés compris", async ({
+    page,
+  }) => {
+    await seConnecter(page, 'admin@ecole.fr');
+    expect(await violationsWcag(page)).toEqual([]);
+
+    for (const [chemin, ajouter] of [
+      ['/admin/promos', 'Ajouter une promo'],
+      ['/admin/salles', 'Ajouter une salle'],
+      ['/admin/formateurs', 'Ajouter un formateur'],
+      ['/admin/eleves', 'Ajouter un élève'],
+    ] as const) {
+      await page.goto(chemin);
+      await expect(page.getByRole('table').first()).toBeVisible();
+      expect(await violationsWcag(page), chemin).toEqual([]);
+      expect(await debordeHorizontalement(page), chemin).toBe(false);
+
+      // Formulaire ouvert, envoyé vide : erreurs affichées
+      await page.getByRole('button', { name: ajouter }).click();
+      await page.getByRole('button', { name: 'Enregistrer' }).click();
+      await expect(page.locator('[aria-invalid="true"]').first()).toBeVisible();
+      expect(await violationsWcag(page), `${chemin} (formulaire)`).toEqual([]);
+      expect(await debordeHorizontalement(page), `${chemin} (formulaire)`).toBe(false);
+    }
+
+    // Confirmation de suppression puis refus du serveur
+    await page.goto('/admin/promos');
+    await page.getByRole('button', { name: 'Supprimer la promo B3 Dev' }).click();
+    expect(await violationsWcag(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Des élèves' })).toBeVisible();
+    expect(await violationsWcag(page)).toEqual([]);
+  });
+
+  test('page « Mes promos » du formateur conforme WCAG AA, promo dépliée', async ({ page }) => {
+    await seConnecter(page, 'prof@ecole.fr');
+    await page.goto('/mes-promos');
+    await page.getByRole('button', { name: /B3 Dev/ }).click();
+    await expect(page.getByRole('list', { name: 'Élèves de B3 Dev' })).toBeVisible();
+
+    expect(await violationsWcag(page)).toEqual([]);
+    expect(await debordeHorizontalement(page)).toBe(false);
+  });
+
   test("aucune page ne défile horizontalement, quel que soit l'écran", async ({ page }) => {
     await page.goto('/connexion');
     expect(await debordeHorizontalement(page)).toBe(false);

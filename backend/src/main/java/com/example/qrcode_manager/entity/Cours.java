@@ -11,6 +11,10 @@ public class Cours {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Nom du cours affiché sur les écrans (contrat : Cours.nomCours, migration V3). */
+    @Column(name = "nom_cours", nullable = false)
+    private String nomCours;
+
     @Column(name = "heure_debut", nullable = false)
     private LocalTime heureDebut;
 
@@ -35,6 +39,8 @@ public class Cours {
     public Cours() {}
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public String getNomCours() { return nomCours; }
+    public void setNomCours(String nomCours) { this.nomCours = nomCours; }
     public LocalTime getHeureDebut() { return heureDebut; }
     public void setHeureDebut(LocalTime heureDebut) { this.heureDebut = heureDebut; }
     public LocalTime getHeureFin() { return heureFin; }
