@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -231,6 +232,14 @@ public class EmargementService {
             .map(l -> new DemandeSignatureResponse(CoursService.resume(l.getEmargement().getCours()),
                 l.getEmargement().getSignatureDemandeeLe()))
             .toList();
+    }
+
+    /** La signature attendue de l'élève pour ce cours, avec les mêmes critères que {@link #demandesDeSignature}. */
+    @Transactional(readOnly = true)
+    public Optional<DemandeSignatureResponse> demandeDeSignature(Long coursId, Long compteId) {
+        return demandesDeSignature(compteId).stream()
+            .filter(d -> d.cours().id().equals(coursId))
+            .findFirst();
     }
 
     /**

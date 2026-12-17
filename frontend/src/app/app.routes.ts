@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { anonymeGuard, connecteGuard, roleGuard } from './core/auth/guards';
 
 /**
- * Toute l'application exige d'être connecté, sauf la page de connexion :
+ * Toute l'application exige d'être connecté, sauf la page de connexion et la page de scan du QR code :
  * dès l'arrivée sur le site, un visiteur non connecté est renvoyé vers /connexion.
  */
 export const routes: Routes = [
@@ -18,6 +18,20 @@ export const routes: Routes = [
     title: 'Accueil | Émargement',
     canActivate: [connecteGuard],
     loadComponent: () => import('./pages/accueil/accueil').then((m) => m.AccueilPage),
+  },
+  {
+    // Ouverte par l'appareil photo du téléphone (QR code de la fenêtre de signature, ADR 0016) :
+    // publique, car on n'est pas forcément connecté sur le téléphone. Elle mène à signer/:coursId.
+    path: 'scan',
+    title: 'Signature sur téléphone | Émargement',
+    loadComponent: () => import('./pages/signer/scan').then((m) => m.ScanPage),
+  },
+  {
+    // Après le scan : connexion exigée, puis vérification du laissez-passer par le back.
+    path: 'signer/:coursId',
+    title: 'Signer | Émargement',
+    canActivate: [connecteGuard, roleGuard('ETUDIANT')],
+    loadComponent: () => import('./pages/signer/signer').then((m) => m.SignerPage),
   },
   {
     path: 'cours/:id',

@@ -22,16 +22,10 @@ import type { Compte, Cours, LigneEmargement, Promotion, Salle } from '../app/co
  */
 export const MOT_DE_PASSE_DEMO = 'demo1234';
 
-/** Durée de validité d'un jeton de QR code. */
-export const QR_FENETRE_MS = 15_000;
-/** Durée pendant laquelle l'étudiant peut signer après avoir scanné. */
-export const INTENTION_DUREE_MS = 5 * 60_000;
-
-export interface Intention {
-  coursId: number;
-  etudiantId: number;
-  expireLe: number;
-}
+/** Durée d'affichage d'un QR code de signature avant son remplacement (ADR 0016). */
+export const QR_FENETRE_MS = 10_000;
+/** Durée du laissez-passer remis au téléphone qui scanne le QR code, le temps de se connecter. */
+export const PASSE_DUREE_MS = 5 * 60_000;
 
 /** Objets simples uniquement (pas de Map) : la base doit pouvoir passer par JSON.stringify. */
 export interface MockDb {
@@ -43,8 +37,6 @@ export interface MockDb {
   cours: Cours[];
   /** Feuilles d'émargement, indexées par id de cours. */
   emargements: Record<number, LigneEmargement[]>;
-  /** Intentions de signature créées au scan, indexées par intentionId. */
-  intentions: Record<string, Intention>;
   /** Salle attitrée de chaque promo (id de salle), indexée par id de promo ; absente = aucune. */
   sallesAttitrees: Record<number, number>;
   /**
@@ -187,7 +179,6 @@ function creerDb(): MockDb {
     comptes: [prof, alice, bob, admin, prof2, chloe, ines],
     cours: [coursMatin, coursAprem, coursDemain, coursCyber],
     emargements: {},
-    intentions: {},
     sallesAttitrees: { [b3.id]: salle.id, [b1.id]: salle101.id },
     motsDePasse: {},
     sequence: 100,

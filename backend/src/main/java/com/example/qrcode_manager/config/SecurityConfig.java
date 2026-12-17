@@ -32,6 +32,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -67,6 +69,9 @@ public class SecurityConfig {
     /** Nom du claim qui porte le rôle du compte, pour information (les droits viennent de la base). */
     public static final String CLAIM_ROLE = "role";
 
+    /** Route publique du scan du QR code de signature (ADR 0016). */
+    static final String ROUTE_SCAN_QR = "/api/qr-signature/scan";
+
     @Bean
     public SecurityFilterChain filtreSecurite(HttpSecurity http, ConvertisseurJetonCompte convertisseur)
             throws Exception {
@@ -78,6 +83,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(routes -> routes
                 // Public
                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                // Scan du QR code de signature par le téléphone, avant connexion (ADR 0016) : n'échange
+                // qu'un jeton signé contre un laissez-passer, sans rien lire ni écrire en base.
+                .requestMatchers(HttpMethod.POST, ROUTE_SCAN_QR).permitAll()
                 .requestMatchers("/api/actuator/health", "/api/actuator/health/**").permitAll()
                 // Page d'erreur interne de Spring : sans elle, une 400 ou une 404 deviendrait une 401.
                 .requestMatchers("/error").permitAll()
@@ -91,6 +99,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/me/demandes-signature", "/api/me/emargements").hasRole("ETUDIANT")
                 // Signature depuis l'application (ADR 0009) : avant la règle PROF de /api/cours/**, qui l'engloberait.
                 .requestMatchers(HttpMethod.POST, "/api/cours/*/signature").hasRole("ETUDIANT")
+                // QR code de la fenêtre de signature (ADR 0016) : jeton affiché sur l'ordinateur, puis
+                // vérification du laissez-passer sur le téléphone. Même raison de placement.
+                .requestMatchers(HttpMethod.GET, "/api/cours/*/qr-signature").hasRole("ETUDIANT")
+                .requestMatchers(HttpMethod.POST, "/api/cours/*/qr-signature/verification").hasRole("ETUDIANT")
                 // Espace du formateur (lecture) : ses promos et leurs élèves, formateur tiré du jeton.
                 .requestMatchers(HttpMethod.GET, "/api/me/promotions", "/api/me/promotions/*/eleves").hasRole("PROF")
                 // Lecture des cours : tout compte connecté, filtrée par CoursService (ses cours, ceux de sa promo) ;
@@ -106,6 +118,7 @@ public class SecurityConfig {
                 // avec son rôle, plutôt que d'être ouverte par défaut à n'importe quel compte connecté.
                 .anyRequest().denyAll())
             .oauth2ResourceServer(rs -> rs
+                .bearerTokenResolver(jetonSaufScanQr())
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(convertisseur))
                 .authenticationEntryPoint(nonAuthentifie())
                 .accessDeniedHandler(accesRefuse()))
@@ -113,6 +126,15 @@ public class SecurityConfig {
                 .authenticationEntryPoint(nonAuthentifie())
                 .accessDeniedHandler(accesRefuse()));
         return http.build();
+    }
+
+    /**
+     * Lit le jeton de connexion de l'en-tête, sauf sur la route publique du scan : un téléphone qui garde un
+     * jeton expiré recevrait sinon une 401 sur une route qui n'en a pas besoin.
+     */
+    static BearerTokenResolver jetonSaufScanQr() {
+        DefaultBearerTokenResolver parDefaut = new DefaultBearerTokenResolver();
+        return requete -> ROUTE_SCAN_QR.equals(requete.getRequestURI()) ? null : parDefaut.resolve(requete);
     }
 
     /** BCrypt, coût par défaut (10). Le hachage se fait ici, jamais dans le front. */

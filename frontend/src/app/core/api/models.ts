@@ -13,7 +13,7 @@ export type Role = 'ETUDIANT' | 'PROF' | 'ADMIN';
 
 /**
  * Présence d'un élève à un cours. Non stockée : PRESENT si une heure de présence
- * est enregistrée (pointage du formateur ou scan du QR code), sinon ABSENT.
+ * est enregistrée (pointage du formateur), sinon ABSENT.
  */
 export type StatutEmargement = 'ABSENT' | 'PRESENT';
 
@@ -51,7 +51,7 @@ export interface Cours {
   promotion: Promotion;
   prof: Pick<Compte, 'id' | 'nom' | 'prenom'>;
   salle: Salle;
-  /** true tant que la feuille est ouverte (pointage, scan, signature) : emargement.validite. */
+  /** true tant que la feuille est ouverte (pointage, signature) : emargement.validite. */
   emargementOuvert: boolean;
   /** Première ouverture de la feuille ; null si elle n'a jamais été ouverte. */
   emargementOuvertLe: string | null;
@@ -66,7 +66,7 @@ export interface LigneEmargement {
   id: number;
   etudiant: Pick<Compte, 'id' | 'nom' | 'prenom'>;
   statut: StatutEmargement;
-  /** Heure de présence : pointage du formateur ou scan du QR code. */
+  /** Heure de présence, notée par le pointage du formateur. */
   scanneLe: string | null;
   /** Acte de signature. */
   signeLe: string | null;
@@ -144,23 +144,32 @@ export interface SignerRequest {
   signature: TraceSignature;
 }
 
-/** Jeton tournant affiché dans le QR code (vue prof). */
-export interface QrToken {
-  token: string;
+// ---- QR code de la fenêtre de signature (ADR 0016) ----
+// Invitation à signer sur son téléphone plutôt qu'à la souris : ce n'est pas une preuve de présence
+// (notée par le formateur, ADR 0009). La signature passe toujours par POST /cours/{id}/signature.
+
+/** Jeton à afficher dans le QR code ; il change toutes les 10 s (GET /cours/{id}/qr-signature). */
+export interface QrSignature {
+  jeton: string;
+  /** Fin de la fenêtre d'affichage ; le jeton reste accepté pendant la fenêtre suivante. */
   expireLe: string;
 }
 
-/** Réponse au scan : une intention de signature valable quelques minutes. */
-export interface ScanResponse {
-  intentionId: string;
-  cours: Pick<Cours, 'id' | 'nomCours' | 'debut' | 'fin'>;
+/** Scan du QR code par le téléphone, connecté ou non (POST /qr-signature/scan). */
+export interface ScanQrRequest {
+  jeton: string;
+}
+
+/** Laissez-passer de 5 min remis au téléphone, le temps de se connecter. */
+export interface ScanQrResponse {
+  coursId: number;
+  passe: string;
   expireLe: string;
 }
 
-/** Signature après un scan de QR code. */
-export interface SignatureRequest {
-  intentionId: string;
-  signature: TraceSignature;
+/** Vérification du laissez-passer, une fois l'élève connecté (POST /cours/{id}/qr-signature/verification). */
+export interface VerificationPasseRequest {
+  passe: string;
 }
 
 // ---- Administration (ADR 0012) : réservée au rôle ADMIN, sauf la lecture des promos et des salles ----

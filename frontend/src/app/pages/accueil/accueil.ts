@@ -30,7 +30,8 @@ type ChargementCours =
 /**
  * Accueil après connexion : salutation et cours du jour.
  * - Formateur : chaque cours mène à sa feuille d'émargement ; en mode démo, création d'un cours de test.
- * - Élève : la fenêtre de signature s'ouvre quand le formateur demande les signatures (ADR 0009).
+ * - Élève : la fenêtre de signature s'ouvre quand le formateur demande les signatures (ADR 0009) ;
+ *   sur ordinateur, elle propose d'abord un QR code pour signer sur son téléphone (ADR 0016).
  */
 @Component({
   selector: 'app-accueil',
@@ -117,8 +118,32 @@ export class AccueilPage {
 
   protected signee(demande: DemandeSignature, ligne: LigneEmargement): void {
     this.demandes.update((liste) => liste.filter((d) => d.cours.id !== demande.cours.id));
-    const a = ligne.signeLe ? ` à ${heureParis(ligne.signeLe)}` : '';
-    this.confirmation.set(`Signature enregistrée pour ${demande.cours.nomCours}${a}.`);
+    this.confirmer(demande.cours.nomCours, ligne.signeLe);
+  }
+
+  private confirmer(nomCours: string, signeLe: string | null): void {
+    const a = signeLe ? ` à ${heureParis(signeLe)}` : '';
+    this.confirmation.set(`Signature enregistrée pour ${nomCours}${a}.`);
+  }
+
+  /**
+   * Des demandes ont disparu sans signature sur cette page : l'élève a peut-être signé sur son
+   * téléphone (QR code, ADR 0016), ou le formateur a fermé la feuille. L'historique le dit.
+   */
+  private confirmerSignaturesAilleurs(disparues: readonly DemandeSignature[]): void {
+    this.emargement
+      .mesEmargements()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (historique) => {
+          for (const demande of disparues) {
+            const emargement = historique.find((e) => e.cours.id === demande.cours.id);
+            if (emargement?.signeLe) this.confirmer(demande.cours.nomCours, emargement.signeLe);
+          }
+        },
+        // Confirmation de confort : un échec ne mérite pas d'alerter l'élève.
+        error: () => undefined,
+      });
   }
 
   protected reporter(demande: DemandeSignature): void {
@@ -149,7 +174,12 @@ export class AccueilPage {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((demandes) => {
-        if (demandes) this.demandes.set(demandes);
+        if (!demandes) return;
+        const disparues = this.demandes().filter(
+          (d) => !demandes.some((nouvelle) => nouvelle.cours.id === d.cours.id),
+        );
+        this.demandes.set(demandes);
+        if (disparues.length > 0) this.confirmerSignaturesAilleurs(disparues);
       });
   }
 

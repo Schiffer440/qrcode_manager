@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { Router } from '@angular/router';
 import { http, HttpResponse } from 'msw';
 import { db } from '../../../mocks/data';
@@ -6,6 +8,10 @@ import { server } from '../../../mocks/node';
 import { modeDemoDeTest } from '../../../testing/demo';
 import { feuilleEnSignature } from '../../../testing/feuille';
 import { MODE_DEMO } from '../../demo/mode-demo';
+import { FORMAT_TELEPHONE } from '../../shared/appareil/format-telephone';
+import { QrCode } from '../../shared/qr-code/qr-code';
+import { INTERVALLE_QR_MS } from './qr-signature';
+import { INTERVALLE_DEMANDES_MS } from './accueil';
 import {
   cliquerSur,
   configurerApplication,
@@ -168,7 +174,14 @@ describe("Page d'accueil : signature de l'élève", () => {
     }
   }
 
-  it('ouvre la fenêtre de signature quand le formateur la demande, et enregistre la signature', async () => {
+  /** URL encodée dans le QR code affiché, celle qu'ouvrira le téléphone. */
+  function urlDuQr(harness: RouterTestingHarness): URL {
+    const qr = harness.fixture.debugElement.query(By.directive(QrCode));
+    expect(qr).not.toBeNull();
+    return new URL((qr.componentInstance as QrCode).texte());
+  }
+
+  it("propose d'abord le QR code sur ordinateur, puis signe à la souris", async () => {
     feuilleEnSignature(['alice@ecole.fr']);
     connecterEnTantQue('alice@ecole.fr');
     const { harness, page } = await ouvrir('/');
@@ -176,6 +189,13 @@ describe("Page d'accueil : signature de l'élève", () => {
     const fenetre = page.querySelector('dialog');
     expect(fenetre?.hasAttribute('open')).toBe(true);
     expect(fenetre?.textContent).toContain('Architecture logicielle');
+    expect(fenetre?.querySelector('app-qr-code svg path')?.getAttribute('d')).toMatch(/^M\d/);
+    expect(page.querySelector('app-zone-signature')).toBeNull();
+
+    cliquerSur(page, 'Signer sur cet ordinateur');
+    await harness.fixture.whenStable();
+    expect(page.querySelector('app-qr-code')).toBeNull();
+    expect(document.activeElement?.textContent?.trim()).toBe('Signer avec mon téléphone');
 
     tracer(page);
     await harness.fixture.whenStable();
@@ -194,6 +214,8 @@ describe("Page d'accueil : signature de l'élève", () => {
     feuilleEnSignature(['alice@ecole.fr']);
     connecterEnTantQue('alice@ecole.fr');
     const { harness, page } = await ouvrir('/');
+    cliquerSur(page, 'Signer sur cet ordinateur');
+    await harness.fixture.whenStable();
 
     cliquerSur(page, 'Signer');
     await harness.fixture.whenStable();
@@ -229,5 +251,69 @@ describe("Page d'accueil : signature de l'élève", () => {
     cliquerSur(page, 'Signer maintenant');
     await harness.fixture.whenStable();
     expect(page.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+  });
+  it('change le QR code toutes les 10 secondes, et il mène à la page de scan', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      feuilleEnSignature(['alice@ecole.fr']);
+      connecterEnTantQue('alice@ecole.fr');
+      const { harness } = await ouvrir('/');
+
+      const premiere = urlDuQr(harness);
+      expect(premiere.origin).toBe(location.origin);
+      expect(premiere.pathname).toBe('/scan');
+      expect(premiere.searchParams.get('jeton')).toBeTruthy();
+
+      await vi.advanceTimersByTimeAsync(INTERVALLE_QR_MS);
+      await harness.fixture.whenStable();
+      const seconde = urlDuQr(harness);
+      expect(seconde.pathname).toBe('/scan');
+      expect(seconde.searchParams.get('jeton')).not.toBe(premiere.searchParams.get('jeton'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ferme la fenêtre et confirme quand l’élève a signé sur son téléphone', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const lignes = feuilleEnSignature(['alice@ecole.fr']);
+      connecterEnTantQue('alice@ecole.fr');
+      const { harness, page } = await ouvrir('/');
+      expect(page.querySelector('dialog')).not.toBeNull();
+
+      // Signature faite depuis le téléphone (même base de démo).
+      const alice = lignes.find((l) => l.etudiant.prenom === 'Alice')!;
+      Object.assign(alice, { signeLe: new Date().toISOString(), signature: 'M10 20 L80 60' });
+
+      await vi.advanceTimersByTimeAsync(INTERVALLE_DEMANDES_MS);
+      await harness.fixture.whenStable();
+
+      expect(page.querySelector('dialog')).toBeNull();
+      expect(page.querySelector('[role="status"]')?.textContent).toContain(
+        'Signature enregistrée pour Architecture logicielle',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Page d'accueil : signature de l'élève sur téléphone", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    configurerApplication([{ provide: FORMAT_TELEPHONE, useValue: true }]);
+  });
+
+  it('montre directement la zone de signature, sans QR code ni changement d’appareil', async () => {
+    feuilleEnSignature(['alice@ecole.fr']);
+    connecterEnTantQue('alice@ecole.fr');
+
+    const { page } = await ouvrir('/');
+
+    expect(page.querySelector('dialog app-zone-signature')).not.toBeNull();
+    expect(page.querySelector('app-qr-code')).toBeNull();
+    const boutons = [...page.querySelectorAll('dialog button')].map((b) => b.textContent?.trim());
+    expect(boutons).toEqual(['Plus tard', 'Signer']);
   });
 });

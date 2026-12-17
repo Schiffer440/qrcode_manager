@@ -1,17 +1,11 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { debordeHorizontalement, saisiesMalAlignees, seConnecter, tracerSignature } from './outils';
-
-/** Règles WCAG 2.1 niveaux A et AA (contrastes, libellés, repères, noms accessibles...). */
-async function violationsWcag(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  // Résumé lisible en cas d'échec : règle, impact et éléments concernés.
-  return violations.map(
-    (v) => `${v.id} (${v.impact}) : ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
-  );
-}
+import { expect, test } from '@playwright/test';
+import {
+  debordeHorizontalement,
+  saisiesMalAlignees,
+  seConnecter,
+  tracerSignature,
+  violationsWcag,
+} from './outils';
 
 test.describe('Accessibilité et mise en page', () => {
   test('page de connexion conforme WCAG AA, y compris avec une erreur affichée', async ({
@@ -34,6 +28,7 @@ test.describe('Accessibilité et mise en page', () => {
 
   test('feuille du formateur et fenêtre de signature de l’élève conformes WCAG AA', async ({
     context,
+    isMobile,
   }) => {
     const claire = await context.newPage();
     await seConnecter(claire, 'prof@ecole.fr');
@@ -47,6 +42,12 @@ test.describe('Accessibilité et mise en page', () => {
     const alice = await context.newPage();
     await seConnecter(alice, 'alice@ecole.fr');
     await expect(alice.getByRole('dialog')).toBeVisible({ timeout: 10_000 });
+    if (!isMobile) {
+      // Sur ordinateur, la fenêtre montre d'abord le QR code (ADR 0016).
+      await expect(alice.getByRole('img', { name: /QR code à scanner/ })).toBeVisible();
+      expect(await violationsWcag(alice)).toEqual([]);
+      await alice.getByRole('button', { name: 'Signer sur cet ordinateur' }).click();
+    }
     await tracerSignature(alice);
     expect(await violationsWcag(alice)).toEqual([]);
     expect(await debordeHorizontalement(alice)).toBe(false);
