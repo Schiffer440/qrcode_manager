@@ -7,13 +7,13 @@ import {
 } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, type Observable } from 'rxjs';
-import { db, QR_FENETRE_MS } from '../../../mocks/data';
+import { db } from '../../../mocks/data';
 import { tokenPour } from '../../../mocks/handlers';
-import { TRACE_VALIDE } from '../../../testing/feuille';
+import { feuilleEnSignature, TRACE_VALIDE } from '../../../testing/feuille';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { TokenStore } from '../auth/token-store';
 import { EmargementService } from './emargement.service';
-import { TAILLE_MAX_SIGNATURE, type LigneEmargement, type ScanResponse } from './models';
+import { TAILLE_MAX_SIGNATURE, type LigneEmargement } from './models';
 
 /** Cours 1 : « Architecture logicielle », Claire Martin, promo B3 Dev (Alice, Bob, Inès). */
 const COURS = 1;
@@ -226,11 +226,10 @@ describe('EmargementService : déroulé de la feuille (contre les mocks MSW)', (
 });
 
 /**
- * Parcours QR (scan puis signature) : scénarios relevés en relecture de sécurité.
- * Une intention de signature encore valable ne doit jamais permettre de signer sur une feuille
- * fermée ou validée, ni d'écraser une signature existante.
+ * QR code de la fenêtre de signature (ADR 0016) : jeton affiché sur l'ordinateur, scan sans connexion
+ * sur le téléphone, puis vérification du laissez-passer par l'élève connecté.
  */
-describe('Signature après scan du QR code (contre les mocks MSW)', () => {
+describe('QR code de signature (contre les mocks MSW)', () => {
   let http: HttpClient;
   let service: EmargementService;
 
@@ -238,99 +237,89 @@ describe('Signature après scan du QR code (contre les mocks MSW)', () => {
     TestBed.inject(TokenStore).set(tokenPour(db.comptes.find((c) => c.mail === mail)!));
   }
 
-  /** Scanne le QR du cours (jeton du mock pour la fenêtre courante) et renvoie l'intention. */
-  async function scanner(): Promise<string> {
-    const token = `qr-${COURS}-${Math.floor(Date.now() / QR_FENETRE_MS)}`;
-    const reponse = await firstValueFrom(
-      http.post<ScanResponse>('/api/emargements/scan', { token }),
-    );
-    return reponse.intentionId;
+  /** Jeton du QR d'Alice, scanné sans connexion : renvoie le laissez-passer. */
+  async function passeDAlice(): Promise<string> {
+    en('alice@ecole.fr');
+    const { jeton } = await firstValueFrom(service.qrSignature(COURS));
+    TestBed.inject(TokenStore).clear();
+    const scan = await firstValueFrom(service.scannerQr(jeton));
+    expect(scan.coursId).toBe(COURS);
+    return scan.passe;
   }
 
-  function signerApresScan(
-    intentionId: string,
-    signature = TRACE_VALIDE,
-  ): Observable<LigneEmargement> {
-    return http.post<LigneEmargement>('/api/emargements/signature', { intentionId, signature });
-  }
-
-  function ligneAlice(): LigneEmargement {
-    return db.emargements[COURS].find((l) => l.etudiant.prenom === 'Alice')!;
-  }
-
-  beforeEach(async () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     localStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withFetch(), withInterceptors([authInterceptor]))],
     });
     http = TestBed.inject(HttpClient);
     service = TestBed.inject(EmargementService);
-    en('prof@ecole.fr');
-    await firstValueFrom(service.ouvrir(COURS));
-    en('alice@ecole.fr');
+    feuilleEnSignature(['alice@ecole.fr']);
   });
 
-  it('fonctionne quand la feuille est ouverte', async () => {
-    const intention = await scanner();
+  afterEach(() => vi.useRealTimers());
 
-    const ligne = await firstValueFrom(signerApresScan(intention));
-
-    expect(ligne).toMatchObject({ statut: 'PRESENT', signature: TRACE_VALIDE });
-  });
-
-  it("n'écrase pas une signature faite depuis l'app avec une intention encore valable", async () => {
-    const intention = await scanner();
-    en('prof@ecole.fr');
-    await firstValueFrom(service.demanderSignatures(COURS));
+  it('mène du QR de l’ordinateur à la signature sur le téléphone', async () => {
+    const passe = await passeDAlice();
     en('alice@ecole.fr');
+
+    const demande = await firstValueFrom(service.verifierPasse(COURS, passe));
+    expect(demande.cours).toMatchObject({ id: COURS, nomCours: 'Architecture logicielle' });
+
     await firstValueFrom(service.signer(COURS, TRACE_VALIDE));
-
-    expect(await statutErreur(signerApresScan(intention, 'M0 0 L600 200'))).toBeGreaterThanOrEqual(
-      409,
-    );
-    expect(ligneAlice().signature).toBe(TRACE_VALIDE);
+    // Plus de signature attendue : plus de QR, et le laissez-passer ne mène plus à la signature.
+    expect(await statutErreur(service.qrSignature(COURS))).toBe(409);
+    expect(await statutErreur(service.verifierPasse(COURS, passe))).toBe(409);
   });
 
-  it("n'écrase pas une signature sur une feuille validée (scénario de la relecture de sécurité)", async () => {
-    // Alice scanne (intention de 5 min), signe depuis l'app, puis le formateur valide la feuille.
-    const intention = await scanner();
-    en('prof@ecole.fr');
-    await firstValueFrom(service.demanderSignatures(COURS));
+  it('change de jeton toutes les 10 s, et accepte encore celui de la fenêtre précédente', async () => {
+    vi.setSystemTime(new Date('2026-12-15T08:00:03Z'));
     en('alice@ecole.fr');
-    await firstValueFrom(service.signer(COURS, TRACE_VALIDE));
-    en('prof@ecole.fr');
-    await firstValueFrom(service.valider(COURS));
-    en('alice@ecole.fr');
+    const premier = await firstValueFrom(service.qrSignature(COURS));
+    expect(premier.expireLe).toBe('2026-12-15T08:00:10.000Z');
 
-    // Dans les 5 minutes, elle réutilise l'intention du scan pour remplacer sa signature.
-    expect(await statutErreur(signerApresScan(intention, 'M0 0 L600 200'))).toBeGreaterThanOrEqual(
-      409,
-    );
-    expect(ligneAlice()).toMatchObject({ statut: 'PRESENT', signature: TRACE_VALIDE });
+    vi.setSystemTime(new Date('2026-12-15T08:00:12Z'));
+    expect((await firstValueFrom(service.qrSignature(COURS))).jeton).not.toBe(premier.jeton);
+    await firstValueFrom(service.scannerQr(premier.jeton));
+
+    vi.setSystemTime(new Date('2026-12-15T08:00:20Z'));
+    expect(await statutErreur(service.scannerQr(premier.jeton))).toBe(410);
   });
 
-  it('ne signe pas sur une feuille fermée', async () => {
-    const intention = await scanner();
-    en('prof@ecole.fr');
-    await firstValueFrom(http.post('/api/cours/1/fermeture', null));
+  it('laisse 5 minutes pour se connecter après le scan', async () => {
+    vi.setSystemTime(new Date('2026-12-15T08:00:00Z'));
+    const passe = await passeDAlice();
     en('alice@ecole.fr');
 
-    expect(await statutErreur(signerApresScan(intention))).toBeGreaterThanOrEqual(409);
-    expect(ligneAlice().signeLe).toBeNull();
+    vi.setSystemTime(new Date('2026-12-15T08:04:59Z'));
+    await firstValueFrom(service.verifierPasse(COURS, passe));
+
+    vi.setSystemTime(new Date('2026-12-15T08:05:00Z'));
+    expect(await statutErreur(service.verifierPasse(COURS, passe))).toBe(410);
   });
 
-  it('ne permet pas de signer deux fois avec deux scans', async () => {
-    const premiere = await scanner();
-    const seconde = await scanner();
-    await firstValueFrom(signerApresScan(premiere));
+  it('refuse le laissez-passer d’un autre élève ou d’un autre cours', async () => {
+    const passe = await passeDAlice();
 
-    expect(await statutErreur(signerApresScan(seconde, 'M0 0 L600 200'))).toBeGreaterThanOrEqual(
-      409,
+    en('bob@ecole.fr');
+    expect(await statutErreur(service.verifierPasse(COURS, passe))).toBe(410);
+    en('alice@ecole.fr');
+    expect(await statutErreur(service.verifierPasse(2, passe))).toBe(410);
+  });
+
+  it('ne donne pas de QR à un élève dont la signature n’est pas attendue', async () => {
+    en('bob@ecole.fr');
+    expect(await statutErreur(service.qrSignature(COURS))).toBe(409);
+    en('prof@ecole.fr');
+    expect(await statutErreur(service.qrSignature(COURS))).toBe(403);
+  });
+
+  it('refuse un jeton ou un laissez-passer qui n’est pas une chaîne (400)', async () => {
+    expect(await statutErreur(http.post('/api/qr-signature/scan', { jeton: 123 }))).toBe(400);
+    en('alice@ecole.fr');
+    expect(await statutErreur(http.post(`/api/cours/${COURS}/qr-signature/verification`, {}))).toBe(
+      400,
     );
-    expect(ligneAlice().signature).toBe(TRACE_VALIDE);
-  });
-
-  it('refuse un jeton de QR qui n’est pas une chaîne (400)', async () => {
-    expect(await statutErreur(http.post('/api/emargements/scan', { token: 123 }))).toBe(400);
   });
 });

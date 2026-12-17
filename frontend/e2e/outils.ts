@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { MOT_DE_PASSE_DEMO } from '../src/mocks/data';
 
@@ -142,4 +143,15 @@ export async function tracerSignature(page: Page): Promise<void> {
     await page.mouse.move(...point(fx, fy), { steps: 5 });
   }
   await page.mouse.up();
+}
+
+/** Violations des règles WCAG 2.1 niveaux A et AA (contrastes, libellés, repères, noms accessibles...). */
+export async function violationsWcag(page: Page): Promise<string[]> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  // Résumé lisible en cas d'échec : règle, impact et éléments concernés.
+  return violations.map(
+    (v) => `${v.id} (${v.impact}) : ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+  );
 }

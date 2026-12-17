@@ -7,7 +7,7 @@
 Pour chaque cours, on doit pouvoir prouver **qui était présent, qui a signé et qui était absent**. Cette feuille ne doit plus changer après coup, même si un étudiant change de promo ensuite. D'où :
 
 - à l'ouverture de l'émargement, une ligne `emargement` (la session) est créée pour le cours, puis une ligne `emargement_eleve` avec `heure = null` pour **chaque élève de la promo** : c'est la liste figée ;
-- le formateur pointe les présents, ou l'élève scanne le QR : cela renseigne `heure` (preuve de présence) ;
+- le formateur pointe les présents : cela renseigne `heure` (preuve de présence ; le QR code de l'[ADR 0016](decisions/0016-qr-code-signature-sur-telephone.md) ne fait qu'ouvrir la signature sur le téléphone) ;
 - le formateur envoie la demande de signature (`signature_demandee_le`) : les élèves notés présents signent depuis l'app, ce qui renseigne `signe_le` et `signature` ;
 - le formateur valide la feuille (`validee_le`) : les présents qui n'ont pas signé repassent absents, puis plus rien ne change ([ADR 0009](decisions/0009-signature-depuis-l-app.md)).
 
@@ -187,7 +187,7 @@ Données reprises : une feuille `valide` devient validée (date de validation = 
 ## Limites assumées (voir ADR 0008)
 
 - Pas de statut `EXCUSE` ni `RETARD`, ni de journal des corrections manuelles : une correction du prof n'est pas tracée.
-- La provenance d'une signature (QR ou application) n'est pas enregistrée (ADR 0009).
+- Toute signature passe par la même route, sur ordinateur ou sur téléphone (ADR 0016) : pas de provenance à enregistrer.
 - Pour protéger la preuve, le back refuse (409) de repasser en absent une ligne déjà signée.
 - `salle.numero` est un entier : une salle nommée « B204 » ne peut pas être enregistrée telle quelle.
 - Supabase : activer la RLS sur toutes les tables, sans policy, si l'API Supabase reste exposée (le back se connecte avec le rôle propriétaire et n'est pas concerné).

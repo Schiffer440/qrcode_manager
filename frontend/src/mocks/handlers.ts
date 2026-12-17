@@ -10,20 +10,14 @@ import {
   type LoginRequest,
   type LoginResponse,
   type PointageRequest,
-  type QrToken,
-  type ScanResponse,
-  type SignatureRequest,
+  type QrSignature,
+  type ScanQrRequest,
+  type ScanQrResponse,
   type SignerRequest,
   type StatutEmargement,
+  type VerificationPasseRequest,
 } from '../app/core/api/models';
-import {
-  db,
-  INTENTION_DUREE_MS,
-  type Intention,
-  MOT_DE_PASSE_DEMO,
-  prochainId,
-  QR_FENETRE_MS,
-} from './data';
+import { db, MOT_DE_PASSE_DEMO, PASSE_DUREE_MS, prochainId, QR_FENETRE_MS } from './data';
 import { handlersAdministration } from './handlers-administration';
 import { handlersFormateur } from './handlers-formateur';
 import { handlersPlanification } from './handlers-planification';
@@ -53,6 +47,14 @@ function fenetreQr(maintenant = Date.now()): number {
   return Math.floor(maintenant / QR_FENETRE_MS);
 }
 
+function aucuneSignatureAttendue(): Response {
+  return probleme(
+    409,
+    'Signature impossible',
+    "Aucune signature n'est attendue de vous pour ce cours.",
+  );
+}
+
 function resumeCours(cours: Cours): DemandeSignature['cours'] {
   return { id: cours.id, nomCours: cours.nomCours, debut: cours.debut, fin: cours.fin };
 }
@@ -79,7 +81,7 @@ function lignesDe(cours: Cours): LigneEmargement[] {
   return db.emargements[cours.id] ?? [];
 }
 
-/** Une feuille accepte pointage, scan et signature : ouverte et pas encore validée. */
+/** Une feuille accepte pointage et signature : ouverte et pas encore validée. */
 function feuilleModifiable(cours: Cours): boolean {
   return cours.emargementOuvert && !cours.feuilleValideeLe;
 }
@@ -92,22 +94,21 @@ function erreurTrace(trace: unknown): string | null {
   return null;
 }
 
-/**
- * Supprime les intentions de signature (parcours QR) qui correspondent au filtre.
- * Une intention doit mourir avec la possibilité de signer : sinon, encore valable 5 min,
- * elle permettrait de signer sur une feuille fermée ou validée, ou d'écraser une signature.
- */
-function supprimerIntentions(filtre: (intention: Intention) => boolean): void {
-  for (const [id, intention] of Object.entries(db.intentions)) {
-    if (filtre(intention)) delete db.intentions[id];
-  }
-}
-
-/** Enregistre la signature, puis invalide toutes les intentions de cet élève pour ce cours. */
-function signer(coursId: number, ligne: LigneEmargement, trace: string): void {
+/** Enregistre la signature de l'élève. */
+function signer(ligne: LigneEmargement, trace: string): void {
   ligne.signeLe = new Date().toISOString();
   ligne.signature = trace;
-  supprimerIntentions((i) => i.coursId === coursId && i.etudiantId === ligne.etudiant.id);
+}
+
+/** Signature attendue de l'élève : noté présent, demande envoyée, pas encore signé, feuille non validée. */
+function demandeDe(cours: Cours, etudiant: Compte): DemandeSignature | null {
+  const attendue =
+    cours.signatureDemandeeLe &&
+    feuilleModifiable(cours) &&
+    lignesDe(cours).some(
+      (l) => l.etudiant.id === etudiant.id && l.statut === 'PRESENT' && !l.signeLe,
+    );
+  return attendue ? { cours: resumeCours(cours), demandeeLe: cours.signatureDemandeeLe! } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -219,7 +220,6 @@ export const handlers = [
         return probleme(409, cours.feuilleValideeLe ? 'Feuille validée' : 'Feuille jamais ouverte');
       }
       cours.emargementOuvert = false;
-      supprimerIntentions((i) => i.coursId === cours.id);
       return HttpResponse.json<Cours>(cours);
     }),
   ),
@@ -279,35 +279,7 @@ export const handlers = [
       }
       cours.feuilleValideeLe = new Date().toISOString();
       cours.emargementOuvert = false;
-      supprimerIntentions((i) => i.coursId === cours.id);
       return HttpResponse.json<Cours>(cours);
-    }),
-  ),
-
-  /**
-   * Jeton tournant à afficher dans le QR code, valable une fenêtre de QR_FENETRE_MS.
-   *
-   * ⚠ MOCK UNIQUEMENT : le format « qr-<idCours>-<fenêtre> » est prévisible, donc
-   * falsifiable par n'importe qui. Le vrai back doit signer le jeton côté serveur
-   * (HMAC-SHA256 avec un secret jamais exposé au front, sur idCours + fenêtre) et
-   * vérifier la signature au scan. Ne pas reprendre ce format dans Spring.
-   */
-  http.get(
-    `${API}/cours/:id/qr-token`,
-    route(({ request, params }) => {
-      const prof = exiger(request, 'PROF');
-      if (prof instanceof Response) return prof;
-      const cours = coursDuProf(prof, params['id']);
-      if (cours instanceof Response) return cours;
-      if (!feuilleModifiable(cours)) {
-        return probleme(409, 'Feuille fermée');
-      }
-
-      const fenetre = fenetreQr();
-      return HttpResponse.json<QrToken>({
-        token: `qr-${cours.id}-${fenetre}`,
-        expireLe: new Date((fenetre + 1) * QR_FENETRE_MS).toISOString(),
-      });
     }),
   ),
 
@@ -369,14 +341,9 @@ export const handlers = [
       const etudiant = exiger(request, 'ETUDIANT');
       if (etudiant instanceof Response) return etudiant;
 
-      const demandes: DemandeSignature[] = db.cours
-        .filter((c) => c.signatureDemandeeLe && feuilleModifiable(c))
-        .filter((c) =>
-          lignesDe(c).some(
-            (l) => l.etudiant.id === etudiant.id && l.statut === 'PRESENT' && !l.signeLe,
-          ),
-        )
-        .map((c) => ({ cours: resumeCours(c), demandeeLe: c.signatureDemandeeLe! }));
+      const demandes = db.cours
+        .map((c) => demandeDe(c, etudiant))
+        .filter((d): d is DemandeSignature => d !== null);
       return HttpResponse.json<DemandeSignature[]>(demandes);
     }),
   ),
@@ -411,96 +378,89 @@ export const handlers = [
       if (ligne.signeLe) {
         return probleme(409, 'Déjà signé', 'Votre signature est déjà enregistrée');
       }
-      signer(cours.id, ligne, signature);
+      signer(ligne, signature);
       return HttpResponse.json<LigneEmargement>(ligne);
     }),
   ),
 
+  // ---- QR code de la fenêtre de signature (ADR 0016) ----
   /**
-   * Scan du QR code : valide le jeton (fenêtre courante ou précédente) et ouvre
-   * une intention de signature de INTENTION_DUREE_MS, pour laisser le temps
-   * de se connecter puis de signer.
+   * Jeton à afficher dans le QR code, valable la fenêtre de QR_FENETRE_MS en cours et la suivante.
+   *
+   * ⚠ MOCK UNIQUEMENT : le format « qr.<cours>.<élève>.<fenêtre> » est prévisible, donc falsifiable.
+   * Le vrai back le signe par HMAC (JetonsQrSignature.java) : ne pas reprendre ce format.
    */
-  http.post(
-    `${API}/emargements/scan`,
-    route(async ({ request }) => {
+  http.get(
+    `${API}/cours/:id/qr-signature`,
+    route(({ request, params }) => {
       const etudiant = exiger(request, 'ETUDIANT');
       if (etudiant instanceof Response) return etudiant;
-
-      const { token } = (await request.json()) as { token?: unknown };
-      if (typeof token !== 'string') {
-        return probleme(400, 'Requête invalide', 'Jeton de QR code attendu');
+      const cours = db.cours.find((c) => c.id === Number(params['id']));
+      if (!cours || !demandeDe(cours, etudiant)) {
+        return aucuneSignatureAttendue();
       }
-      const match = token.match(/^qr-(\d+)-(\d+)$/);
       const fenetre = fenetreQr();
-      if (!match || ![fenetre, fenetre - 1].includes(Number(match[2]))) {
-        return probleme(410, 'QR code expiré', 'Scannez à nouveau le QR code affiché en salle');
-      }
+      return HttpResponse.json<QrSignature>({
+        jeton: `qr.${cours.id}.${etudiant.id}.${fenetre}`,
+        expireLe: new Date((fenetre + 1) * QR_FENETRE_MS).toISOString(),
+      });
+    }),
+  ),
 
-      const cours = db.cours.find((c) => c.id === Number(match[1]));
-      if (!cours || !feuilleModifiable(cours)) {
-        return probleme(409, 'Feuille fermée');
+  /** Scan par le téléphone, sans connexion : jeton de la fenêtre en cours ou de la précédente → laissez-passer. */
+  http.post(
+    `${API}/qr-signature/scan`,
+    route(async ({ request }) => {
+      const { jeton } = (await request.json()) as Partial<Record<keyof ScanQrRequest, unknown>>;
+      if (typeof jeton !== 'string') {
+        return probleme(400, 'Requête invalide', 'Jeton de QR code attendu.');
       }
-      const ligne = lignesDe(cours).find((l) => l.etudiant.id === etudiant.id);
-      if (!ligne) {
-        return probleme(403, 'Accès refusé', "Vous n'êtes pas inscrit à ce cours");
+      const lu = jeton.match(/^qr\.(\d+)\.(\d+)\.(\d+)$/);
+      const fenetre = fenetreQr();
+      if (!lu || ![fenetre, fenetre - 1].includes(Number(lu[3]))) {
+        return probleme(
+          410,
+          'QR code expiré',
+          'Ce QR code a expiré : scannez celui affiché en ce moment sur votre ordinateur.',
+        );
       }
-      if (ligne.signeLe) {
-        return probleme(409, 'Déjà signé', 'Votre présence est déjà enregistrée');
-      }
-
-      const maintenant = Date.now();
-      // Seul le premier scan compte comme heure de présence.
-      ligne.scanneLe ??= new Date(maintenant).toISOString();
-      ligne.statut = 'PRESENT';
-
-      const intentionId = crypto.randomUUID();
-      const expireLe = maintenant + INTENTION_DUREE_MS;
-      db.intentions[intentionId] = { coursId: cours.id, etudiantId: etudiant.id, expireLe };
-
-      return HttpResponse.json<ScanResponse>({
-        intentionId,
-        cours: resumeCours(cours),
+      const expireLe = Date.now() + PASSE_DUREE_MS;
+      return HttpResponse.json<ScanQrResponse>({
+        coursId: Number(lu[1]),
+        passe: `passe.${lu[1]}.${lu[2]}.${expireLe}`,
         expireLe: new Date(expireLe).toISOString(),
       });
     }),
   ),
 
+  /** Après connexion : laissez-passer de cet élève et de ce cours, encore valable, et signature toujours attendue. */
   http.post(
-    `${API}/emargements/signature`,
-    route(async ({ request }) => {
+    `${API}/cours/:id/qr-signature/verification`,
+    route(async ({ request, params }) => {
       const etudiant = exiger(request, 'ETUDIANT');
       if (etudiant instanceof Response) return etudiant;
-
-      const { intentionId, signature } = (await request.json()) as SignatureRequest;
-      const intention = db.intentions[intentionId];
-      if (!intention || intention.etudiantId !== etudiant.id || intention.expireLe < Date.now()) {
-        return probleme(410, 'Délai de signature dépassé', 'Scannez à nouveau le QR code');
+      const { passe } = (await request.json()) as Partial<
+        Record<keyof VerificationPasseRequest, unknown>
+      >;
+      if (typeof passe !== 'string') {
+        return probleme(400, 'Requête invalide', 'Laissez-passer attendu.');
       }
-      const erreur = erreurTrace(signature);
-      if (erreur) {
-        return probleme(400, 'Requête invalide', erreur);
+      const lu = passe.match(/^passe\.(\d+)\.(\d+)\.(\d+)$/);
+      if (
+        !lu ||
+        Number(lu[1]) !== Number(params['id']) ||
+        Number(lu[2]) !== etudiant.id ||
+        Number(lu[3]) <= Date.now()
+      ) {
+        return probleme(
+          410,
+          'Lien expiré',
+          "Ce lien de signature n'est plus valable : scannez à nouveau le QR code affiché sur votre ordinateur.",
+        );
       }
-
-      const cours = db.cours.find((c) => c.id === intention.coursId);
-      const ligne = cours && lignesDe(cours).find((l) => l.etudiant.id === etudiant.id);
-      if (!cours || !ligne) {
-        return probleme(404, 'Émargement introuvable');
-      }
-      // Défense en profondeur : les intentions sont déjà supprimées à la fermeture, à la validation
-      // et à la signature, mais une feuille figée ou une signature existante ne doit jamais être modifiée.
-      if (!feuilleModifiable(cours)) {
-        return probleme(409, cours.feuilleValideeLe ? 'Feuille validée' : 'Feuille fermée');
-      }
-      if (ligne.signeLe) {
-        return probleme(409, 'Déjà signé', 'Votre signature est déjà enregistrée');
-      }
-      if (!ligne.scanneLe) {
-        // Le prof a repassé l'élève en absent entre le scan et la signature.
-        return probleme(409, 'Présence annulée', 'Scannez à nouveau le QR code');
-      }
-      signer(cours.id, ligne, signature);
-      return HttpResponse.json<LigneEmargement>(ligne);
+      const cours = db.cours.find((c) => c.id === Number(params['id']));
+      const demande = cours && demandeDe(cours, etudiant);
+      return demande ? HttpResponse.json<DemandeSignature>(demande) : aucuneSignatureAttendue();
     }),
   ),
 

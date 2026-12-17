@@ -29,29 +29,38 @@ Les cours sont créés, modifiés et supprimés par l'administration seulement (
 
 ## Feuille d'émargement — côté formateur
 
-Déroulé : ouvrir la feuille → pointer les présents → envoyer la demande de signature → suivre les signatures → valider. Implémenté par le back ([ADR 0014](decisions/0014-feuille-emargement-cote-back.md)), sauf `qr-token` (parcours QR, lot suivant).
+Déroulé : ouvrir la feuille → pointer les présents → envoyer la demande de signature → suivre les signatures → valider. Implémenté par le back ([ADR 0014](decisions/0014-feuille-emargement-cote-back.md)).
 
 | Méthode | Route | Rôle | Corps → Réponse | Erreurs |
 |---|---|---|---|---|
 | POST | `/cours/{id}/ouverture` | PROF du cours | → `Cours`. À la première ouverture, crée une ligne `ABSENT` par étudiant attendu (liste figée) ; ensuite, rouvre simplement | 403, 404, 409 feuille validée |
-| POST | `/cours/{id}/fermeture` | PROF du cours | → `Cours` (suspend scan et signature, sans valider ; invalide les intentions de signature en cours) | 403, 404, 409 jamais ouverte ou validée |
+| POST | `/cours/{id}/fermeture` | PROF du cours | → `Cours` (suspend pointage et signature, sans valider) | 403, 404, 409 jamais ouverte ou validée |
 | GET | `/cours/{id}/emargements` | PROF du cours | → `LigneEmargement[]` (feuille complète, absents inclus, triée par nom). Interrogée toutes les 3 s pendant la signature | 403, 404 |
 | PATCH | `/emargements/{id}` | PROF du cours | `PointageRequest` (`PRESENT` ou `ABSENT`) → `LigneEmargement` | 400 statut inconnu, 403, 404, 409 feuille fermée ou validée, 409 présence déjà signée (ne peut plus repasser absent) |
 | POST | `/cours/{id}/demande-signature` | PROF du cours | → `Cours`. Les élèves **notés présents** (y compris ceux pointés ensuite) peuvent signer depuis l'app | 403, 404, 409 feuille fermée ou validée, 409 aucun élève présent |
-| POST | `/cours/{id}/validation` | PROF du cours | → `Cours`. Les présents **qui n'ont pas signé passent absents**, puis la feuille est fermée et figée ; les intentions de signature en cours sont invalidées | 403, 404, 409 jamais ouverte ou déjà validée, 409 signatures non demandées alors que des élèves sont notés présents (sans aucun présent, la validation est possible) |
-| GET | `/cours/{id}/qr-token` | PROF du cours | → `QrToken` (valable 15 s) | 403, 404, 409 feuille fermée |
+| POST | `/cours/{id}/validation` | PROF du cours | → `Cours`. Les présents **qui n'ont pas signé passent absents**, puis la feuille est fermée et figée | 403, 404, 409 jamais ouverte ou déjà validée, 409 signatures non demandées alors que des élèves sont notés présents (sans aucun présent, la validation est possible) |
 
 ## Feuille d'émargement — côté étudiant
 
-Implémenté par le back, sauf `/emargements/scan` et `/emargements/signature` (parcours QR, lot suivant).
+Implémenté par le back.
 
 | Méthode | Route | Rôle | Corps → Réponse | Erreurs |
 |---|---|---|---|---|
 | GET | `/me/demandes-signature` | ETUDIANT | → `DemandeSignature[]` : cours où l'élève est noté présent, demande envoyée, pas encore signé, feuille **ouverte et non validée**. Interrogée toutes les 5 s par l'accueil | 401, 403 |
-| POST | `/cours/{id}/signature` | ETUDIANT | `SignerRequest` → `LigneEmargement` (signature depuis l'app ; invalide les intentions de signature de l'élève pour ce cours) | Contrôles dans cet ordre : 400 tracé vide, invalide ou trop long ; 403 pas de ligne sur la feuille (pas de la promo, ou feuille jamais ouverte) ; 409 pas de demande, feuille fermée ou validée ; 403 pas noté présent ; 409 déjà signé |
-| POST | `/emargements/scan` | ETUDIANT | `{ token }` → `ScanResponse` : intention de signature valable 5 min. Enregistre l'heure du premier scan | 400 jeton absent ou qui n'est pas une chaîne, 403 pas inscrit, 409 fermé ou déjà signé, 410 jeton expiré |
-| POST | `/emargements/signature` | ETUDIANT | `SignatureRequest` → `LigneEmargement` (invalide toutes les intentions de l'élève pour ce cours) | 400 tracé vide ou invalide, 404 émargement introuvable, 409 feuille fermée ou validée, 409 déjà signé (y compris depuis l'app), 409 présence annulée par le prof entre-temps, 410 intention inconnue, expirée ou invalidée |
+| POST | `/cours/{id}/signature` | ETUDIANT | `SignerRequest` → `LigneEmargement` (signature depuis l'app, sur ordinateur ou sur téléphone) | Contrôles dans cet ordre : 400 tracé vide, invalide ou trop long ; 403 pas de ligne sur la feuille (pas de la promo, ou feuille jamais ouverte) ; 409 pas de demande, feuille fermée ou validée ; 403 pas noté présent ; 409 déjà signé |
 | GET | `/me/emargements` | ETUDIANT | → `EmargementEtudiant[]` (historique) | 401, 403 |
+
+## QR code de la fenêtre de signature
+
+Sur ordinateur, la fenêtre de signature montre d'abord un QR code qui ouvre le site sur le téléphone de l'élève, pour signer au doigt ([ADR 0016](decisions/0016-qr-code-signature-sur-telephone.md)). Ce n'est pas une preuve de présence : la signature passe ensuite par `POST /cours/{id}/signature`, avec tous ses contrôles.
+
+| Méthode | Route | Rôle | Corps → Réponse | Erreurs |
+|---|---|---|---|---|
+| GET | `/cours/{id}/qr-signature` | ETUDIANT | → `QrSignature` : jeton de la fenêtre de 10 s en cours. Le front en redemande un toutes les 10 s et affiche `/scan?jeton=…` | 409 aucune signature attendue de lui pour ce cours (même réponse si le cours n'existe pas ou n'est pas le sien) |
+| POST | `/qr-signature/scan` | **public** (en-tête `Authorization` ignoré) | `ScanQrRequest` → `ScanQrResponse` : laissez-passer de 5 min, le temps de se connecter | 400 jeton absent ou qui n'est pas une chaîne ; 410 jeton expiré (plus vieux que la fenêtre précédente), falsifié ou mal formé |
+| POST | `/cours/{id}/qr-signature/verification` | ETUDIANT | `VerificationPasseRequest` → `DemandeSignature` | 400 laissez-passer absent ou qui n'est pas une chaîne ; 410 expiré, falsifié, ou délivré pour un autre cours ou un autre élève ; 409 signature plus attendue (déjà signée, feuille fermée ou validée) |
+
+Pages du front : `/scan?jeton=…` (publique, échange le jeton puis redirige) et `/signer/{coursId}?passe=…` (élève connecté ; sinon connexion, avec retour sur cette page).
 
 ## Administration
 
@@ -101,12 +110,11 @@ Le formateur est toujours celui du jeton.
 ## Règles portées par le back (pas par les mocks)
 
 - **Propriété** : l'identité vient toujours du jeton. Un formateur ne lit, ne modifie et ne supprime que ses cours et leurs feuilles ; un étudiant ne signe que pour lui-même. La ressource inexistante donne 404, puis la ressource d'un autre 403.
-- Le jeton de QR est signé par HMAC côté serveur ; le jeton de la fenêtre précédente reste accepté pour absorber la latence.
+- Le jeton du QR code et le laissez-passer sont signés par HMAC côté serveur, avec une clé dérivée de `JWT_SECRET` ; le jeton de la fenêtre précédente reste accepté pour absorber la latence. Le format des mocks est volontairement prévisible : ne pas le reprendre.
 - Une seule ligne d'émargement par étudiant et par cours (contrainte `unique (emargement_id, eleve_id)` en base).
 - Le statut n'est pas stocké : `PRESENT` si une heure de présence est enregistrée, sinon `ABSENT` (voir [`schema.md`](schema.md)).
 - Le tracé de signature n'est **que** l'attribut `d` d'un chemin SVG : 20 000 caractères au plus (vérifié en premier), puis la grammaire `^M\d+(\.\d)? \d+(\.\d)?( [ML]\d+(\.\d)? \d+(\.\d)?)*$` sur **toute** la chaîne (`matches()` en Java, pas `find()`). Jamais de SVG complet, qui pourrait contenir du script affiché ensuite chez le formateur.
-- Une intention de signature (parcours QR) meurt avec la possibilité de signer : à la fermeture, à la validation et à toute signature de l'élève pour ce cours. Et même encore valable, elle ne permet jamais de signer une feuille fermée ou validée, ni d'écraser une signature.
 - La validation est faite en une transaction : passage des présents non signés à absent, puis `validee_le`.
 - Toute écriture sur une feuille (pointage, demande, signature, validation…) verrouille d'abord la feuille : deux écritures simultanées passent l'une après l'autre, et une signature ne peut être ni effacée par un pointage simultané, ni écrasée par la validation ([ADR 0014](decisions/0014-feuille-emargement-cote-back.md)).
-- Les heures (`emargementOuvertLe`, `scanneLe`, `signeLe`…) sont renvoyées en UTC (`…Z`), à la microseconde.
+- Les heures (`emargementOuvertLe`, `scanneLe`, `signeLe`, `expireLe`…) sont renvoyées en UTC (`…Z`), à la microseconde.
 - « Aujourd'hui » est calculé en `Europe/Paris`.

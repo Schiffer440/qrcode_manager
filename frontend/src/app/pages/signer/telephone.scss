@@ -1,0 +1,41 @@
+/* Pages ouvertes sur le téléphone après le scan du QR code de signature (ADR 0016). */
+
+.telephone {
+  max-width: 40rem;
+  padding: clamp(1.5rem, 5vw, 3rem) clamp(1.25rem, 4vw, 2.5rem) 3rem;
+}
+
+.telephone__titre {
+  margin-top: 0.5rem;
+  font-family: var(--police-titre);
+  font-style: italic;
+  font-weight: 500;
+  font-size: var(--texte-2xl);
+  line-height: 1.1;
+}
+
+.telephone__cours {
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.telephone__texte {
+  margin: 1rem 0;
+  color: var(--encre-douce);
+}
+
+.telephone__texte--alerte {
+  padding: 0.625rem 0.875rem;
+  border-left: 4px solid var(--erreur);
+  background: color-mix(in srgb, var(--erreur) 8%, var(--feuille));
+  color: var(--erreur);
+  font-weight: 600;
+}
+
+.telephone__confirmation {
+  margin: 1.5rem 0 0.5rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--trait);
+  background: var(--feuille);
+  font-weight: 600;
+}

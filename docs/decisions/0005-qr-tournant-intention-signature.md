@@ -1,6 +1,6 @@
 # 0005 — QR code tournant et intention de signature
 
-- **Statut** : Remplacée en partie par [0009](0009-signature-depuis-l-app.md) (signature possible sans scan)
+- **Statut** : Remplacée par [0009](0009-signature-depuis-l-app.md) (signature possible sans scan) et [0016](0016-qr-code-signature-sur-telephone.md) (le QR sert à signer sur son téléphone ; plus de QR projeté ni d'intention de signature)
 - **Date** : 2026-12-15
 
 ## Contexte

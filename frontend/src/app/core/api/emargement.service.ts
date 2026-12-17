@@ -5,17 +5,22 @@ import { environment } from '../../../environments/environment';
 import type {
   Cours,
   DemandeSignature,
+  EmargementEtudiant,
   LigneEmargement,
   PointageRequest,
+  QrSignature,
+  ScanQrRequest,
+  ScanQrResponse,
   SignerRequest,
   StatutEmargement,
   TraceSignature,
+  VerificationPasseRequest,
 } from './models';
 
 /**
  * Feuille d'émargement (routes décrites dans docs/api.md).
  * Côté formateur : ouvrir, pointer, demander les signatures, suivre, valider.
- * Côté élève : voir les signatures attendues, signer.
+ * Côté élève : voir les signatures attendues, signer, ou passer sur son téléphone par QR code (ADR 0016).
  */
 @Injectable({ providedIn: 'root' })
 export class EmargementService {
@@ -61,5 +66,32 @@ export class EmargementService {
   signer(coursId: number, signature: TraceSignature): Observable<LigneEmargement> {
     const corps: SignerRequest = { signature };
     return this.http.post<LigneEmargement>(`${this.api}/cours/${coursId}/signature`, corps);
+  }
+
+  /** Historique de l'élève : une ligne par feuille où il figure. */
+  mesEmargements(): Observable<EmargementEtudiant[]> {
+    return this.http.get<EmargementEtudiant[]>(`${this.api}/me/emargements`);
+  }
+
+  // ---- Élève : QR code pour signer sur son téléphone (ADR 0016) ----
+
+  /** Jeton à afficher dans le QR code de la fenêtre de signature ; il change toutes les 10 s. 409 : plus attendue. */
+  qrSignature(coursId: number): Observable<QrSignature> {
+    return this.http.get<QrSignature>(`${this.api}/cours/${coursId}/qr-signature`);
+  }
+
+  /** Téléphone, connecté ou non : échange le jeton scanné contre un laissez-passer de 5 min. 410 : expiré. */
+  scannerQr(jeton: string): Observable<ScanQrResponse> {
+    const corps: ScanQrRequest = { jeton };
+    return this.http.post<ScanQrResponse>(`${this.api}/qr-signature/scan`, corps);
+  }
+
+  /** Une fois connecté : 410 si le laissez-passer n'est plus valable ou pas le sien, 409 si plus attendue. */
+  verifierPasse(coursId: number, passe: string): Observable<DemandeSignature> {
+    const corps: VerificationPasseRequest = { passe };
+    return this.http.post<DemandeSignature>(
+      `${this.api}/cours/${coursId}/qr-signature/verification`,
+      corps,
+    );
   }
 }
