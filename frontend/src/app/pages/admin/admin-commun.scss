@@ -21,17 +21,16 @@
   font-weight: 500;
 }
 
+/*
+ * Filtres en grille : colonnes de même largeur d'une ligne à l'autre.
+ * Alignés par le haut : un texte d'aide sous une saisie ne décale pas les autres.
+ */
 .onglet__outils {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
   gap: 1rem 1.5rem;
   margin-top: 1.5rem;
-
-  .champ {
-    flex: 1 1 14rem;
-    max-width: 24rem;
-  }
 }
 
 .onglet__message {

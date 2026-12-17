@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { debordeHorizontalement, seConnecter, tracerSignature } from './outils';
+import { debordeHorizontalement, saisiesMalAlignees, seConnecter, tracerSignature } from './outils';
 
 /** Règles WCAG 2.1 niveaux A et AA (contrastes, libellés, repères, noms accessibles...). */
 async function violationsWcag(page: Page) {
@@ -85,6 +85,37 @@ test.describe('Accessibilité et mise en page', () => {
     await page.getByRole('button', { name: 'Confirmer la suppression' }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Des élèves' })).toBeVisible();
     expect(await violationsWcag(page)).toEqual([]);
+  });
+
+  /*
+   * Régression : un texte d'aide ou une erreur sous un seul champ d'une rangée étirait la saisie
+   * voisine (formulaire de promo) ou décalait les filtres (onglet Cours), et les select n'avaient
+   * pas la police du texte.
+   */
+  test("les champs d'une même rangée de l'administration sont alignés, aide et erreurs comprises", async ({
+    page,
+  }) => {
+    await seConnecter(page, 'admin@ecole.fr');
+
+    for (const [chemin, ajouter] of [
+      ['/admin/promos', 'Ajouter une promo'],
+      ['/admin/salles', 'Ajouter une salle'],
+      ['/admin/formateurs', 'Ajouter un formateur'],
+      ['/admin/eleves', 'Ajouter un élève'],
+      ['/admin/cours', 'Planifier un cours'],
+    ] as const) {
+      await page.goto(chemin);
+      await expect(page.getByRole('table').first()).toBeVisible();
+      expect(await saisiesMalAlignees(page), `${chemin} (filtres)`).toEqual([]);
+
+      await page.getByRole('button', { name: ajouter }).click();
+      await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeVisible();
+      expect(await saisiesMalAlignees(page), `${chemin} (formulaire)`).toEqual([]);
+
+      await page.getByRole('button', { name: 'Enregistrer' }).click();
+      await expect(page.locator('[aria-invalid="true"]').first()).toBeVisible();
+      expect(await saisiesMalAlignees(page), `${chemin} (formulaire en erreur)`).toEqual([]);
+    }
   });
 
   test('page « Mes promos » du formateur conforme WCAG AA, promo dépliée', async ({ page }) => {
