@@ -12,7 +12,7 @@ L'ADR 0005 imposait de scanner le QR code avant de signer (« on ne peut jamais 
 - À la validation, les présents **qui n'ont pas signé passent absents**. La feuille est ensuite fermée et figée : c'est elle qui fait foi.
 - Le formateur ne peut pas repasser absent un élève qui a déjà signé (409).
 - Le pointage n'a que deux valeurs, présent ou absent : le retard déduit de l'heure (ADR 0008) est retiré, car un appel fait 15 min après le début aurait marqué toute la classe en retard.
-- Le parcours par QR code reste disponible en plus.
+- Le parcours par QR code reste disponible en plus. *(2026-12-17 : remplacé par le QR de la fenêtre de signature, qui mène à signer sur son téléphone, [ADR 0016](0016-qr-code-signature-sur-telephone.md).)*
 
 ## Conséquences
 - Contrat d'API : `GET /cours/{id}`, `POST /cours/{id}/demande-signature`, `POST /cours/{id}/validation`, `GET /me/demandes-signature`, `POST /cours/{id}/signature` (voir [`docs/api.md`](../api.md)).
@@ -21,7 +21,7 @@ L'ADR 0005 imposait de scanner le QR code avant de signer (« on ne peut jamais 
 - La preuve de présence dépend de la vigilance du formateur au moment du pointage.
 
 ## Points ouverts
-- La provenance d'une signature (QR ou application) n'est pas enregistrée. À ajouter (colonne `methode`) quand le parcours QR sera branché.
+- ~~La provenance d'une signature (QR ou application) n'est pas enregistrée.~~ Sans objet depuis l'[ADR 0016](0016-qr-code-signature-sur-telephone.md) : toute signature passe par la même route.
 - Le suivi en direct se fait par rafraîchissement régulier ; des événements serveur (SSE) seraient plus économes si le nombre d'élèves grandit.
 
 ## Alternatives écartées

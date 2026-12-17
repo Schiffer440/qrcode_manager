@@ -1,6 +1,6 @@
 # AGENTS.md — guide du projet pour les agents IA et les nouveaux arrivants
 
-Application web d'émargement pour un centre de formation. Le **prof** crée ses cours, ouvre l'émargement et projette un QR code tournant. L'**étudiant** le scanne avec son téléphone, puis signe. Le prof suit les présences en direct. On doit pouvoir prouver, pour chaque cours, qui était présent, qui a signé et qui était absent.
+Application web d'émargement pour un centre de formation. L'**administration** planifie les cours (formateur, promo, salle, horaires). Le **prof** ouvre l'émargement, pointe les présents et leur demande de signer. L'**étudiant** signe dans l'application : sur ordinateur, un QR code qui change toutes les 10 s l'invite à signer au doigt sur son téléphone (ADR 0016). Le prof suit les signatures en direct. On doit pouvoir prouver, pour chaque cours, qui était présent, qui a signé et qui était absent.
 
 Contraintes du projet d'école : lancement local avec Docker, tests JavaScript obligatoires, travail en équipe visible dans l'historique GitHub, 4 après-midis. Les utilisateurs ne sont pas techniciens : la simplicité prime.
 
@@ -13,6 +13,8 @@ Contraintes du projet d'école : lancement local avec Docker, tests JavaScript o
 | `docs/` | Contrat d'API, schéma de base, décisions d'architecture (ADR) |
 | `.claude/` | Réglages partagés de Claude Code, hooks, agents du conseil |
 | `docker-compose.yml` | PostgreSQL 17, Mailpit, back, front |
+| `render.yaml` | Déploiement du back sur Render depuis `backend/Dockerfile` (ADR 0015) |
+| `netlify.toml` | Déploiement du front sur Netlify ; proxy `/api/*` vers Render dans `frontend/public/_redirects` |
 | `Makefile` | Toutes les commandes utiles (`make` pour la liste) |
 
 ## Commandes
@@ -52,11 +54,15 @@ Front : http://localhost:4200 · API : http://localhost:8080/api · Mailpit : ht
 ### Sécurité (non négociable)
 - Les droits sont vérifiés **côté back**. Un guard Angular n'est qu'un confort d'interface.
 - Un étudiant n'accède qu'à ses propres données ; un prof qu'à ses cours.
-- Le jeton de QR code est signé côté serveur (HMAC, secret jamais exposé). Le format des mocks est volontairement prévisible : ne pas le reprendre.
-- Mots de passe hachés (BCrypt). Aucun secret dans le code : tout passe par `.env` (ignoré par git).
+- QR code de signature (ADR 0016) : jeton et laissez-passer signés par HMAC côté serveur (`JetonsQrSignature`, clé dérivée de `JWT_SECRET`), sans écriture en base. Ce n'est pas une preuve de présence : la signature passe toujours par `POST /cours/{id}/signature`. Seule route publique en plus de la connexion : `POST /api/qr-signature/scan`. Le format des mocks est volontairement prévisible : ne pas le reprendre.
+- Mots de passe hachés (BCrypt) **par le back** ; le front les envoie en clair dans HTTPS. Aucun secret dans le code : tout passe par `.env` (ignoré par git).
+- Connexion (ADR 0011) : jeton JWT signé HMAC avec `JWT_SECRET`, valable 8 h. Le secret est généré dans `.env` par `make setup`, n'a de valeur par défaut nulle part, et le back refuse de démarrer sans. Les rôles par route sont dans `config/SecurityConfig.java` : **toute route non déclarée est refusée**, une nouvelle route doit y être ajoutée avec son rôle. Le compte est relu en base à chaque requête ; l'identité vient toujours du jeton (`CompteConnecte.de(authentification)` dans les contrôleurs), jamais d'un id passé dans la requête. La propriété (ses cours, ses feuilles, sa signature) se vérifie dans les services : le rôle seul ne suffit pas. Les cours sont créés, modifiés et supprimés par l'ADMIN seulement (ADR 0013) : créneau déjà pris (salle, formateur, promo) refusé en 409, cours figé dès l'ouverture de sa feuille. Comptes de démo en local : ceux des mocks, mot de passe `demo1234`.
+- Feuille d'émargement (ADR 0014) : toute écriture sur une feuille ou ses lignes verrouille d'abord la feuille, puis relit ce qu'elle modifie (`EmargementService.verrouillerEtRelire`) ; sinon une signature peut être effacée sans trace. Une feuille validée ne change plus (409), et un élève ne signe que s'il a été noté présent.
 
 ### Base de données
 Migrations Flyway dans `backend/src/main/resources/db/migration` : le dépôt est la référence du schéma, plus de modification dans le dashboard Supabase (ADR 0010). Une migration appliquée ne se modifie jamais : on en écrit une nouvelle. Données de démo dans `db/demo`, chargées en local uniquement.
+Toute nouvelle table active la RLS dans sa migration (`enable row level security`, sans politique) : sur Supabase, elle ferme l'API REST publique, sans gêner Spring qui est propriétaire des tables (V5, ADR 0015 ; vérifié par `SecuriteBaseTest`). Ne jamais toucher à `flyway_schema_history` dans une migration : Flyway la verrouille, le démarrage reste bloqué.
+Avec `make dev` lancé, chaque fichier écrit dans `backend/src` relance le back, qui applique aussitôt une nouvelle migration à la base locale : écrire une migration la stack arrêtée, ou la valider d'abord sur une base jetable.
 
 ### Dates
 Stockage en `timestamptz` (UTC). « Aujourd'hui » se calcule côté back avec `ZoneId.of("Europe/Paris")`, jamais avec `current_date` en SQL.

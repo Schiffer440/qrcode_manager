@@ -63,7 +63,9 @@ p {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -86,8 +88,14 @@ input {
 
 /* ---- Champs de formulaire ---- */
 
+/*
+ * align-content: start : dans une grille ou une ligne flex, un champ est étiré à la hauteur
+ * de son voisin le plus haut (texte d'aide, erreur). Sans cette règle, la hauteur en trop
+ * se répartit entre ses lignes et agrandit la saisie.
+ */
 .champ {
   display: grid;
+  align-content: start;
   gap: 0.375rem;
 }
 
@@ -113,6 +121,15 @@ input {
   &[aria-invalid='true'] {
     border-color: var(--erreur);
   }
+}
+
+/*
+ * Hauteur fixe pour les saisies sur une ligne : les champs date et heure ont un padding interne
+ * propre au navigateur et dépassent de 1 à 2 px les autres saisies d'une même rangée.
+ */
+input.champ__saisie,
+select.champ__saisie {
+  height: 3rem;
 }
 
 .champ__erreur {

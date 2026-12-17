@@ -39,7 +39,7 @@ describe('CoursService (contre les mocks MSW)', () => {
 
     const cours = await firstValueFrom(service.duJour(aujourdhui()));
 
-    expect(cours.map((c) => c.intitule)).toEqual(['Architecture logicielle', 'Tests automatisés']);
+    expect(cours.map((c) => c.nomCours)).toEqual(['Architecture logicielle', 'Tests automatisés']);
   });
 
   it('ne renvoie rien pour un autre jour', async () => {
@@ -57,22 +57,6 @@ describe('CoursService (contre les mocks MSW)', () => {
     expect((erreur as HttpErrorResponse).status).toBe(401);
   });
 
-  it("refuse la création d'un cours à un étudiant (403)", async () => {
-    connecter('alice@ecole.fr');
-
-    const erreur = await firstValueFrom(
-      service.creer({
-        intitule: 'Cours pirate',
-        debut: '2026-12-15T09:00:00Z',
-        fin: '2026-12-15T10:00:00Z',
-        promotionId: 1,
-        salleId: 1,
-      }),
-    ).catch((e) => e);
-
-    expect((erreur as HttpErrorResponse).status).toBe(403);
-  });
-
   it('remonte une panne serveur (handler surchargé pour ce test seulement)', async () => {
     connecter('prof@ecole.fr');
     server.use(http.get('/api/cours', () => new HttpResponse(null, { status: 500 })));
@@ -80,26 +64,5 @@ describe('CoursService (contre les mocks MSW)', () => {
     const erreur = await firstValueFrom(service.duJour(aujourdhui())).catch((e) => e);
 
     expect((erreur as HttpErrorResponse).status).toBe(500);
-  });
-
-  it.each([
-    ['des dates illisibles', { debut: 'pas une date', fin: 'pas une date' }],
-    ['un intitulé trop long', { intitule: 'x'.repeat(201) }],
-  ])('refuse la création avec %s (400)', async (_cas, champs) => {
-    connecter('prof@ecole.fr');
-    const maintenant = new Date();
-
-    const erreur = await firstValueFrom(
-      service.creer({
-        intitule: 'Cours',
-        debut: maintenant.toISOString(),
-        fin: new Date(maintenant.getTime() + 60_000).toISOString(),
-        promotionId: 1,
-        salleId: 1,
-        ...champs,
-      }),
-    ).catch((e) => e);
-
-    expect((erreur as HttpErrorResponse).status).toBe(400);
   });
 });

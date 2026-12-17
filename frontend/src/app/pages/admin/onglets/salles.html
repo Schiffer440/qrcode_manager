@@ -1,0 +1,175 @@
+<section aria-labelledby="titre-salles">
+  <div class="onglet__entete">
+    <h2 id="titre-salles" class="onglet__titre">
+      Salles
+      <span class="onglet__nombre"
+        >({{ visibles().length
+        }}{{ visibles().length !== elements().length ? ' sur ' + elements().length : '' }})</span
+      >
+    </h2>
+    <button
+      type="button"
+      class="bouton bouton--principal"
+      [disabled]="edition() !== null"
+      (click)="ouvrirCreation()"
+    >
+      Ajouter une salle
+    </button>
+  </div>
+
+  <div role="status">
+    @if (annonce(); as message) {
+      <p class="onglet__annonce">{{ message }}</p>
+    }
+  </div>
+  <div role="alert">
+    @if (erreurAction(); as message) {
+      <p class="onglet__erreur">{{ message }}</p>
+    }
+  </div>
+
+  @if (edition(); as e) {
+    <form
+      class="formulaire"
+      [formGroup]="formulaire"
+      (ngSubmit)="enregistrer()"
+      novalidate
+      aria-labelledby="titre-formulaire-salle"
+    >
+      <h3 id="titre-formulaire-salle" class="formulaire__titre">
+        {{ e.mode === 'creation' ? 'Nouvelle salle' : 'Modifier la ' + nom(e.element) }}
+      </h3>
+      <div class="formulaire__champs">
+        @let erreurNumero = erreurChamp('numero', messagesNumero);
+        <div class="champ">
+          <label class="champ__libelle" for="salle-numero">Numéro de la salle</label>
+          <input
+            id="salle-numero"
+            class="champ__saisie"
+            type="text"
+            inputmode="numeric"
+            formControlName="numero"
+            autocomplete="off"
+            appFocusInitial
+            [attr.aria-invalid]="erreurNumero ? 'true' : null"
+            [attr.aria-describedby]="erreurNumero ? 'salle-numero-erreur' : null"
+          />
+          @if (erreurNumero) {
+            <p id="salle-numero-erreur" class="champ__erreur">{{ erreurNumero }}</p>
+          }
+        </div>
+      </div>
+      <div role="alert">
+        @if (erreurFormulaire(); as message) {
+          <p class="formulaire__erreur">{{ message }}</p>
+        }
+      </div>
+      <div class="formulaire__actions">
+        <button type="submit" class="bouton bouton--principal" [disabled]="envoiEnCours()">
+          {{ envoiEnCours() ? 'Enregistrement…' : 'Enregistrer' }}
+        </button>
+        <button type="button" class="bouton bouton--lien" (click)="fermer()">Annuler</button>
+      </div>
+    </form>
+  }
+
+  <div class="onglet__outils">
+    <div class="champ">
+      <label class="champ__libelle" for="recherche-salles">Rechercher une salle ou une promo</label>
+      <input
+        id="recherche-salles"
+        type="search"
+        class="champ__saisie"
+        autocomplete="off"
+        [value]="recherche()"
+        (input)="recherche.set($any($event.target).value)"
+      />
+    </div>
+  </div>
+
+  @switch (etat()) {
+    @case ('chargement') {
+      <p class="onglet__message" aria-live="polite">Chargement des salles…</p>
+    }
+    @case ('erreur') {
+      <div class="onglet__message" role="alert">
+        <p>Les salles n'ont pas pu être chargées.</p>
+        <button type="button" class="bouton bouton--lien" (click)="charger()">Réessayer</button>
+      </div>
+    }
+    @case ('pret') {
+      @if (visibles().length === 0) {
+        <p class="onglet__message">
+          {{
+            elements().length === 0
+              ? 'Aucune salle pour le moment.'
+              : 'Aucune salle ne correspond à la recherche.'
+          }}
+        </p>
+      } @else {
+        <table class="tableau">
+          <caption class="lecteur-seulement">
+            Liste des salles
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Salle</th>
+              <th scope="col">Salle attitrée de</th>
+              <th scope="col"><span class="lecteur-seulement">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (salle of visibles(); track salle.id) {
+              <tr>
+                <th scope="row">Salle {{ salle.numero }}</th>
+                <td data-libelle="Salle attitrée de" class="tableau__secondaire">
+                  {{ promosParSalle().get(salle.id)?.join(', ') || 'Aucune promo' }}
+                </td>
+                <td class="tableau__actions">
+                  @if (aSupprimer()?.id === salle.id) {
+                    <span class="confirmation">
+                      <span>Supprimer la {{ nom(salle) }} ?</span>
+                      <button
+                        type="button"
+                        class="bouton bouton--danger"
+                        appFocusInitial
+                        [disabled]="suppressionEnCours()"
+                        (click)="confirmerSuppression()"
+                      >
+                        Confirmer la suppression
+                      </button>
+                      <button
+                        type="button"
+                        class="bouton bouton--lien"
+                        (click)="annulerSuppression()"
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Modifier la ' + nom(salle)"
+                      (click)="ouvrirModification(salle)"
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Supprimer la ' + nom(salle)"
+                      (click)="demanderSuppression(salle)"
+                    >
+                      Supprimer
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  }
+</section>

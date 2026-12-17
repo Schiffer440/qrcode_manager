@@ -1,0 +1,364 @@
+<section aria-labelledby="titre-cours">
+  <div class="onglet__entete">
+    <h2 id="titre-cours" class="onglet__titre">
+      Cours
+      <span class="onglet__nombre"
+        >({{ visiblesFiltres().length
+        }}{{
+          visiblesFiltres().length !== elements().length ? ' sur ' + elements().length : ''
+        }})</span
+      >
+    </h2>
+    <button
+      type="button"
+      class="bouton bouton--principal"
+      [disabled]="edition() !== null"
+      (click)="ouvrirCreation()"
+    >
+      Planifier un cours
+    </button>
+  </div>
+
+  <div role="status">
+    @if (annonce(); as message) {
+      <p class="onglet__annonce">{{ message }}</p>
+    }
+  </div>
+  <div role="alert">
+    @if (erreurAction(); as message) {
+      <p class="onglet__erreur">{{ message }}</p>
+    }
+  </div>
+
+  @if (edition(); as e) {
+    <form
+      class="formulaire"
+      [formGroup]="formulaire"
+      (ngSubmit)="enregistrer()"
+      novalidate
+      aria-labelledby="titre-formulaire-cours"
+    >
+      <h3 id="titre-formulaire-cours" class="formulaire__titre">
+        {{ e.mode === 'creation' ? 'Nouveau cours' : 'Modifier le ' + nom(e.element) }}
+      </h3>
+      <div class="formulaire__champs">
+        @let erreurNom = erreurChamp('nomCours', messagesNom);
+        <div class="champ">
+          <label class="champ__libelle" for="cours-nom">Nom du cours</label>
+          <input
+            id="cours-nom"
+            class="champ__saisie"
+            formControlName="nomCours"
+            autocomplete="off"
+            appFocusInitial
+            [attr.aria-invalid]="erreurNom ? 'true' : null"
+            [attr.aria-describedby]="erreurNom ? 'cours-nom-erreur' : null"
+          />
+          @if (erreurNom) {
+            <p id="cours-nom-erreur" class="champ__erreur">{{ erreurNom }}</p>
+          }
+        </div>
+
+        @let erreurJour = erreurChamp('jour', messagesJour);
+        <div class="champ">
+          <label class="champ__libelle" for="cours-jour">Jour</label>
+          <input
+            id="cours-jour"
+            type="date"
+            class="champ__saisie"
+            formControlName="jour"
+            [attr.aria-invalid]="erreurJour ? 'true' : null"
+            [attr.aria-describedby]="erreurJour ? 'cours-jour-erreur' : null"
+          />
+          @if (erreurJour) {
+            <p id="cours-jour-erreur" class="champ__erreur">{{ erreurJour }}</p>
+          }
+        </div>
+
+        @let erreurDebut = erreurChamp('heureDebut', messagesHeureDebut);
+        <div class="champ">
+          <label class="champ__libelle" for="cours-debut">Heure de début</label>
+          <input
+            id="cours-debut"
+            type="time"
+            class="champ__saisie"
+            formControlName="heureDebut"
+            [attr.aria-invalid]="erreurDebut ? 'true' : null"
+            [attr.aria-describedby]="
+              'cours-horaires-aide' + (erreurDebut ? ' cours-debut-erreur' : '')
+            "
+          />
+          @if (erreurDebut) {
+            <p id="cours-debut-erreur" class="champ__erreur">{{ erreurDebut }}</p>
+          }
+        </div>
+
+        @let erreurFin = erreurHeureFin();
+        <div class="champ">
+          <label class="champ__libelle" for="cours-fin">Heure de fin</label>
+          <input
+            id="cours-fin"
+            type="time"
+            class="champ__saisie"
+            formControlName="heureFin"
+            [attr.aria-invalid]="erreurFin ? 'true' : null"
+            [attr.aria-describedby]="'cours-horaires-aide' + (erreurFin ? ' cours-fin-erreur' : '')"
+          />
+          @if (erreurFin) {
+            <p id="cours-fin-erreur" class="champ__erreur">{{ erreurFin }}</p>
+          }
+        </div>
+
+        @let erreurPromo = erreurChamp('promotionId', messagesPromo);
+        <div class="champ">
+          <label class="champ__libelle" for="cours-promo">Promo</label>
+          <select
+            id="cours-promo"
+            class="champ__saisie"
+            formControlName="promotionId"
+            [attr.aria-invalid]="erreurPromo ? 'true' : null"
+            [attr.aria-describedby]="erreurPromo ? 'cours-promo-erreur' : null"
+          >
+            <option value="">Choisir une promo</option>
+            @for (promo of promotions(); track promo.id) {
+              <option [value]="promo.id">{{ promo.nom }}</option>
+            }
+          </select>
+          @if (erreurPromo) {
+            <p id="cours-promo-erreur" class="champ__erreur">{{ erreurPromo }}</p>
+          }
+        </div>
+
+        @let erreurProf = erreurChamp('profId', messagesProf);
+        <div class="champ">
+          <label class="champ__libelle" for="cours-prof">Formateur</label>
+          <select
+            id="cours-prof"
+            class="champ__saisie"
+            formControlName="profId"
+            [attr.aria-invalid]="erreurProf ? 'true' : null"
+            [attr.aria-describedby]="erreurProf ? 'cours-prof-erreur' : null"
+          >
+            <option value="">Choisir un formateur</option>
+            @for (prof of profs(); track prof.id) {
+              <option [value]="prof.id">{{ prof.prenom }} {{ prof.nom }}</option>
+            }
+          </select>
+          @if (erreurProf) {
+            <p id="cours-prof-erreur" class="champ__erreur">{{ erreurProf }}</p>
+          }
+        </div>
+
+        @let erreurSalle = erreurChamp('salleId', messagesSalle);
+        <div class="champ">
+          <label class="champ__libelle" for="cours-salle">Salle</label>
+          <select
+            id="cours-salle"
+            class="champ__saisie"
+            formControlName="salleId"
+            [attr.aria-invalid]="erreurSalle ? 'true' : null"
+            [attr.aria-describedby]="
+              'cours-salle-aide' + (erreurSalle ? ' cours-salle-erreur' : '')
+            "
+          >
+            <option value="">Choisir une salle</option>
+            @for (salle of salles(); track salle.id) {
+              <option [value]="salle.id">Salle {{ salle.numero }}</option>
+            }
+          </select>
+          <p id="cours-salle-aide" class="champ__aide">
+            La salle attitrée de la promo est proposée.
+          </p>
+          @if (erreurSalle) {
+            <p id="cours-salle-erreur" class="champ__erreur">{{ erreurSalle }}</p>
+          }
+        </div>
+      </div>
+      <p id="cours-horaires-aide" class="champ__aide">
+        Heure de Paris. La salle, le formateur et la promo ne doivent pas avoir d'autre cours sur ce
+        créneau.
+      </p>
+      <div role="alert">
+        @if (erreurFormulaire(); as message) {
+          <p class="formulaire__erreur">{{ message }}</p>
+        }
+      </div>
+      <div class="formulaire__actions">
+        <button type="submit" class="bouton bouton--principal" [disabled]="envoiEnCours()">
+          {{ envoiEnCours() ? 'Enregistrement…' : 'Enregistrer' }}
+        </button>
+        <button type="button" class="bouton bouton--lien" (click)="fermer()">Annuler</button>
+      </div>
+    </form>
+  }
+
+  <div class="onglet__outils">
+    <div class="champ">
+      <label class="champ__libelle" for="filtre-periode">Période</label>
+      <select
+        id="filtre-periode"
+        class="champ__saisie"
+        [disabled]="filtreJour() !== ''"
+        (change)="filtrePeriode.set($any($event.target).value)"
+      >
+        <option value="a-venir" [selected]="filtrePeriode() === 'a-venir'">À venir</option>
+        <option value="passes" [selected]="filtrePeriode() === 'passes'">Passés</option>
+        <option value="tous" [selected]="filtrePeriode() === 'tous'">Tous</option>
+      </select>
+    </div>
+    <div class="champ">
+      <label class="champ__libelle" for="filtre-jour">Jour</label>
+      <input
+        id="filtre-jour"
+        type="date"
+        class="champ__saisie"
+        aria-describedby="filtre-jour-aide"
+        [value]="filtreJour()"
+        (input)="filtreJour.set($any($event.target).value)"
+      />
+      <p id="filtre-jour-aide" class="champ__aide">Remplace la période.</p>
+    </div>
+    <div class="champ">
+      <label class="champ__libelle" for="filtre-promo-cours">Promo</label>
+      <select
+        id="filtre-promo-cours"
+        class="champ__saisie"
+        (change)="filtrePromo.set($any($event.target).value)"
+      >
+        <option value="">Toutes les promos</option>
+        @for (promo of promotions(); track promo.id) {
+          <option [value]="promo.id" [selected]="filtrePromo() === '' + promo.id">
+            {{ promo.nom }}
+          </option>
+        }
+      </select>
+    </div>
+    <div class="champ">
+      <label class="champ__libelle" for="filtre-prof-cours">Formateur</label>
+      <select
+        id="filtre-prof-cours"
+        class="champ__saisie"
+        (change)="filtreProf.set($any($event.target).value)"
+      >
+        <option value="">Tous les formateurs</option>
+        @for (prof of profs(); track prof.id) {
+          <option [value]="prof.id" [selected]="filtreProf() === '' + prof.id">
+            {{ prof.prenom }} {{ prof.nom }}
+          </option>
+        }
+      </select>
+    </div>
+    <div class="champ">
+      <label class="champ__libelle" for="recherche-cours">Rechercher un cours</label>
+      <input
+        id="recherche-cours"
+        type="search"
+        class="champ__saisie"
+        autocomplete="off"
+        [value]="recherche()"
+        (input)="recherche.set($any($event.target).value)"
+      />
+    </div>
+  </div>
+
+  @switch (etat()) {
+    @case ('chargement') {
+      <p class="onglet__message" aria-live="polite">Chargement des cours…</p>
+    }
+    @case ('erreur') {
+      <div class="onglet__message" role="alert">
+        <p>Les cours n'ont pas pu être chargés.</p>
+        <button type="button" class="bouton bouton--lien" (click)="charger()">Réessayer</button>
+      </div>
+    }
+    @case ('pret') {
+      @if (visiblesFiltres().length === 0) {
+        <p class="onglet__message">
+          {{
+            elements().length === 0
+              ? 'Aucun cours pour le moment.'
+              : 'Aucun cours ne correspond à ces critères.'
+          }}
+        </p>
+      } @else {
+        <table class="tableau">
+          <caption class="lecteur-seulement">
+            Liste des cours
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Cours</th>
+              <th scope="col">Date</th>
+              <th scope="col">Promo</th>
+              <th scope="col">Formateur</th>
+              <th scope="col">Salle</th>
+              <th scope="col">Feuille</th>
+              <th scope="col"><span class="lecteur-seulement">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (cours of visiblesFiltres(); track cours.id) {
+              <tr>
+                <th scope="row">{{ cours.nomCours }}</th>
+                <td data-libelle="Date">
+                  {{ jourEnLettres(cours.debut) }},
+                  <span class="tableau__secondaire"
+                    >{{ heure(cours.debut) }} – {{ heure(cours.fin) }}</span
+                  >
+                </td>
+                <td data-libelle="Promo">{{ cours.promotion.nom }}</td>
+                <td data-libelle="Formateur">{{ cours.prof.prenom }} {{ cours.prof.nom }}</td>
+                <td data-libelle="Salle">{{ cours.salle.numero }}</td>
+                <td data-libelle="Feuille" class="tableau__secondaire">
+                  {{ etatFeuille(cours)?.libelle ?? 'Pas encore ouverte' }}
+                </td>
+                <td class="tableau__actions">
+                  @if (fige(cours)) {
+                    <span class="tableau__secondaire">Feuille ouverte : cours figé</span>
+                  } @else if (aSupprimer()?.id === cours.id) {
+                    <span class="confirmation">
+                      <span>Supprimer le {{ nom(cours) }} ?</span>
+                      <button
+                        type="button"
+                        class="bouton bouton--danger"
+                        appFocusInitial
+                        [disabled]="suppressionEnCours()"
+                        (click)="confirmerSuppression()"
+                      >
+                        Confirmer la suppression
+                      </button>
+                      <button
+                        type="button"
+                        class="bouton bouton--lien"
+                        (click)="annulerSuppression()"
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Modifier le ' + nom(cours)"
+                      (click)="ouvrirModification(cours)"
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      class="bouton bouton--lien"
+                      [attr.aria-label]="'Supprimer le ' + nom(cours)"
+                      (click)="demanderSuppression(cours)"
+                    >
+                      Supprimer
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  }
+</section>

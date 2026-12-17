@@ -22,16 +22,10 @@ import type { Compte, Cours, LigneEmargement, Promotion, Salle } from '../app/co
  */
 export const MOT_DE_PASSE_DEMO = 'demo1234';
 
-/** Durée de validité d'un jeton de QR code. */
-export const QR_FENETRE_MS = 15_000;
-/** Durée pendant laquelle l'étudiant peut signer après avoir scanné. */
-export const INTENTION_DUREE_MS = 5 * 60_000;
-
-export interface Intention {
-  coursId: number;
-  etudiantId: number;
-  expireLe: number;
-}
+/** Durée d'affichage d'un QR code de signature avant son remplacement (ADR 0016). */
+export const QR_FENETRE_MS = 10_000;
+/** Durée du laissez-passer remis au téléphone qui scanne le QR code, le temps de se connecter. */
+export const PASSE_DUREE_MS = 5 * 60_000;
 
 /** Objets simples uniquement (pas de Map) : la base doit pouvoir passer par JSON.stringify. */
 export interface MockDb {
@@ -43,8 +37,13 @@ export interface MockDb {
   cours: Cours[];
   /** Feuilles d'émargement, indexées par id de cours. */
   emargements: Record<number, LigneEmargement[]>;
-  /** Intentions de signature créées au scan, indexées par intentionId. */
-  intentions: Record<string, Intention>;
+  /** Salle attitrée de chaque promo (id de salle), indexée par id de promo ; absente = aucune. */
+  sallesAttitrees: Record<number, number>;
+  /**
+   * Mot de passe des comptes créés par l'administration, indexé par id de compte. Les comptes de
+   * démo n'en ont pas : ils utilisent MOT_DE_PASSE_DEMO. Le vrai back ne stocke qu'un haché BCrypt.
+   */
+  motsDePasse: Record<number, string>;
   sequence: number;
 }
 
@@ -77,19 +76,68 @@ function creerDb(): MockDb {
   const salle: Salle = { id: 1, numero: 204 };
   const salle101: Salle = { id: 2, numero: 101 };
 
-  const prof: Compte = { id: 1, role: 'PROF', nom: 'Martin', prenom: 'Claire', mail: 'prof@ecole.fr', promotion: null };
-  const alice: Compte = { id: 2, role: 'ETUDIANT', nom: 'Durand', prenom: 'Alice', mail: 'alice@ecole.fr', promotion: b3 };
-  const bob: Compte = { id: 3, role: 'ETUDIANT', nom: 'Petit', prenom: 'Bob', mail: 'bob@ecole.fr', promotion: b3 };
-  const admin: Compte = { id: 4, role: 'ADMIN', nom: 'Admin', prenom: 'Super', mail: 'admin@ecole.fr', promotion: null };
-  const prof2: Compte = { id: 5, role: 'PROF', nom: 'Nguyen', prenom: 'Thomas', mail: 'prof2@ecole.fr', promotion: null };
-  const chloe: Compte = { id: 6, role: 'ETUDIANT', nom: 'Leroy', prenom: 'Chloé', mail: 'chloe@ecole.fr', promotion: b1 };
-  const ines: Compte = { id: 7, role: 'ETUDIANT', nom: 'Moreau', prenom: 'Inès', mail: 'ines@ecole.fr', promotion: b3 };
+  const prof: Compte = {
+    id: 1,
+    role: 'PROF',
+    nom: 'Martin',
+    prenom: 'Claire',
+    mail: 'prof@ecole.fr',
+    promotion: null,
+  };
+  const alice: Compte = {
+    id: 2,
+    role: 'ETUDIANT',
+    nom: 'Durand',
+    prenom: 'Alice',
+    mail: 'alice@ecole.fr',
+    promotion: b3,
+  };
+  const bob: Compte = {
+    id: 3,
+    role: 'ETUDIANT',
+    nom: 'Petit',
+    prenom: 'Bob',
+    mail: 'bob@ecole.fr',
+    promotion: b3,
+  };
+  const admin: Compte = {
+    id: 4,
+    role: 'ADMIN',
+    nom: 'Admin',
+    prenom: 'Super',
+    mail: 'admin@ecole.fr',
+    promotion: null,
+  };
+  const prof2: Compte = {
+    id: 5,
+    role: 'PROF',
+    nom: 'Nguyen',
+    prenom: 'Thomas',
+    mail: 'prof2@ecole.fr',
+    promotion: null,
+  };
+  const chloe: Compte = {
+    id: 6,
+    role: 'ETUDIANT',
+    nom: 'Leroy',
+    prenom: 'Chloé',
+    mail: 'chloe@ecole.fr',
+    promotion: b1,
+  };
+  const ines: Compte = {
+    id: 7,
+    role: 'ETUDIANT',
+    nom: 'Moreau',
+    prenom: 'Inès',
+    mail: 'ines@ecole.fr',
+    promotion: b3,
+  };
 
   const profRef = { id: prof.id, nom: prof.nom, prenom: prof.prenom };
 
   const coursMatin: Cours = {
     id: 1,
-    intitule: 'Architecture logicielle',
+    nomCours: 'Architecture logicielle',
     debut: aujourdhuiA(9),
     fin: aujourdhuiA(12, 30),
     promotion: b3,
@@ -100,7 +148,7 @@ function creerDb(): MockDb {
   const coursAprem: Cours = {
     ...coursMatin,
     id: 2,
-    intitule: 'Tests automatisés',
+    nomCours: 'Tests automatisés',
     debut: aujourdhuiA(13, 30),
     fin: aujourdhuiA(17),
   };
@@ -108,14 +156,14 @@ function creerDb(): MockDb {
   const coursDemain: Cours = {
     ...coursMatin,
     id: 3,
-    intitule: 'Revue de code',
+    nomCours: 'Revue de code',
     debut: aujourdhuiA(9, 0, 1),
     fin: aujourdhuiA(12, 0, 1),
   };
   /** Cours d'un autre prof et d'une autre promo : pour tester les droits. */
   const coursCyber: Cours = {
     id: 4,
-    intitule: 'Sécurité des réseaux',
+    nomCours: 'Sécurité des réseaux',
     debut: aujourdhuiA(10),
     fin: aujourdhuiA(12),
     promotion: b1,
@@ -131,7 +179,8 @@ function creerDb(): MockDb {
     comptes: [prof, alice, bob, admin, prof2, chloe, ines],
     cours: [coursMatin, coursAprem, coursDemain, coursCyber],
     emargements: {},
-    intentions: {},
+    sallesAttitrees: { [b3.id]: salle.id, [b1.id]: salle101.id },
+    motsDePasse: {},
     sequence: 100,
   };
 }
@@ -152,7 +201,13 @@ export function chargerDb(): void {
   try {
     const brut = localStorage.getItem(CLE_STOCKAGE);
     const lue = brut ? (JSON.parse(brut) as MockDb) : null;
-    if (lue?.jour === jourLocal()) {
+    // Une base enregistrée par une version précédente des mocks (sans les champs ajoutés depuis) repart de zéro.
+    if (
+      lue?.jour === jourLocal() &&
+      lue.sallesAttitrees &&
+      lue.motsDePasse &&
+      lue.cours.every((c) => typeof c.nomCours === 'string')
+    ) {
       db = lue;
       return;
     }

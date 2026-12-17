@@ -1,6 +1,6 @@
 # Émargement — application d'émargement par QR code
 
-Le formateur crée ses cours, ouvre l'émargement et affiche un QR code qui change toutes les 15 secondes. L'étudiant le scanne avec son téléphone puis signe. Le formateur suit les présences en direct.
+L'administration planifie les cours. Le formateur ouvre l'émargement, pointe les présents et leur demande de signer. Sur ordinateur, l'étudiant voit un QR code qui change toutes les 10 secondes : il le scanne pour signer au doigt sur son téléphone, après connexion, ou signe directement sur l'ordinateur. Le formateur suit les signatures en direct.
 
 ## Structure
 

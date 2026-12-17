@@ -11,7 +11,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, exhaustMap, filter, interval, of } from 'rxjs';
 import { EmargementService } from '../../core/api/emargement.service';
-import type { Cours, LigneEmargement, ProblemDetail } from '../../core/api/models';
+import { messageErreur } from '../../core/api/erreurs';
+import { pluriel } from '../../core/texte/pluriel';
+import type { Cours, LigneEmargement } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { heureParis, jourEnLettres } from '../../core/dates/paris';
 import { Entete } from '../../shared/entete/entete';
@@ -27,20 +29,6 @@ export function etapeFeuille(cours: Cours): EtapeFeuille {
   if (cours.feuilleValideeLe) return 'validee';
   if (!cours.emargementOuvert) return 'fermee';
   return cours.signatureDemandeeLe ? 'signature' : 'pointage';
-}
-
-/** « 1 élève », « 2 élèves » : accord en nombre des messages. */
-export function pluriel(nombre: number, singulier: string, plurielForme = `${singulier}s`): string {
-  return `${nombre} ${nombre > 1 ? plurielForme : singulier}`;
-}
-
-/** Message d'une erreur d'API : le détail renvoyé par le back (problem details), sinon un message générique. */
-function messageErreur(erreur: unknown, parDefaut: string): string {
-  if (erreur instanceof HttpErrorResponse && erreur.status > 0) {
-    const corps = erreur.error as Partial<ProblemDetail> | null;
-    return corps?.detail ?? corps?.title ?? parDefaut;
-  }
-  return 'Le serveur ne répond pas. Vérifiez votre connexion internet puis réessayez.';
 }
 
 type Chargement = { etat: 'chargement' } | { etat: 'erreur'; message: string } | { etat: 'pret' };

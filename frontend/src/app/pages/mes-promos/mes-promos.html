@@ -1,0 +1,75 @@
+<app-entete />
+
+<main class="promos">
+  <h1 class="promos__titre">Mes promos</h1>
+  <p class="promos__intro">Les promos de vos cours, et leurs élèves.</p>
+
+  @switch (etat()) {
+    @case ('chargement') {
+      <p class="promos__message" aria-live="polite">Chargement de vos promos…</p>
+    }
+    @case ('erreur') {
+      <div class="promos__message" role="alert">
+        <p>Vos promos n'ont pas pu être chargées.</p>
+        <button type="button" class="bouton bouton--lien" (click)="charger()">Réessayer</button>
+      </div>
+    }
+    @case ('pret') {
+      @if (promotions().length === 0) {
+        <p class="promos__message">Vous n'avez encore aucun cours, donc aucune promo.</p>
+      } @else {
+        <ul class="promos__liste">
+          @for (promo of promotions(); track promo.id) {
+            @let ouverte = ouvertes().has(promo.id);
+            @let etatEleves = eleves().get(promo.id);
+            <li class="promo">
+              <h2 class="promo__titre">
+                <button
+                  type="button"
+                  class="promo__bouton"
+                  [attr.aria-expanded]="ouverte"
+                  [attr.aria-controls]="'eleves-promo-' + promo.id"
+                  (click)="basculer(promo)"
+                >
+                  <span class="promo__nom">{{ promo.nom }}</span>
+                  <span class="promo__detail">
+                    {{ pluriel(promo.nombreEleves, 'élève')
+                    }}{{ promo.salle ? ', salle ' + promo.salle.numero : '' }}
+                  </span>
+                </button>
+              </h2>
+              <div class="promo__eleves" [id]="'eleves-promo-' + promo.id" [hidden]="!ouverte">
+                @if (ouverte) {
+                  @if (etatEleves === 'chargement') {
+                    <p class="promos__message" aria-live="polite">Chargement des élèves…</p>
+                  } @else if (etatEleves === 'erreur') {
+                    <div class="promos__message" role="alert">
+                      <p>Les élèves n'ont pas pu être chargés.</p>
+                      <button
+                        type="button"
+                        class="bouton bouton--lien"
+                        (click)="chargerEleves(promo.id)"
+                      >
+                        Réessayer
+                      </button>
+                    </div>
+                  } @else if (liste(etatEleves); as eleves) {
+                    @if (eleves.length === 0) {
+                      <p class="promos__message">Aucun élève dans cette promo.</p>
+                    } @else {
+                      <ul class="eleves" [attr.aria-label]="'Élèves de ' + promo.nom">
+                        @for (eleve of eleves; track eleve.id) {
+                          <li>{{ eleve.nom }} {{ eleve.prenom }}</li>
+                        }
+                      </ul>
+                    }
+                  }
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+</main>

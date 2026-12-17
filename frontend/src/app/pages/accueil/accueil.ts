@@ -16,7 +16,9 @@ import type { Compte, Cours, DemandeSignature, LigneEmargement } from '../../cor
 import { AuthService } from '../../core/auth/auth.service';
 import { heureParis, jourEnLettres, jourParis } from '../../core/dates/paris';
 import { MODE_DEMO } from '../../demo/mode-demo';
+import { etatFeuille } from '../../shared/cours/etat-feuille';
 import { Entete } from '../../shared/entete/entete';
+import { ONGLETS_ADMIN } from '../admin/onglets-admin';
 import { FenetreSignature } from './fenetre-signature';
 
 /** Fréquence à laquelle l'accueil de l'élève vérifie si une signature est attendue. */
@@ -25,20 +27,11 @@ export const INTERVALLE_DEMANDES_MS = 5_000;
 type ChargementCours =
   { etat: 'chargement' } | { etat: 'erreur' } | { etat: 'pret'; cours: readonly Cours[] };
 
-/** Où en est la feuille d'un cours, en mots pour le formateur ; null si elle n'a jamais été ouverte. */
-export function etatFeuille(cours: Cours): { libelle: string; actif: boolean } | null {
-  if (cours.feuilleValideeLe) return { libelle: 'Feuille validée', actif: false };
-  if (cours.emargementOuvert && cours.signatureDemandeeLe)
-    return { libelle: 'Signatures en cours', actif: true };
-  if (cours.emargementOuvert) return { libelle: 'Feuille ouverte', actif: true };
-  if (cours.emargementOuvertLe) return { libelle: 'Feuille fermée', actif: false };
-  return null;
-}
-
 /**
  * Accueil après connexion : salutation et cours du jour.
  * - Formateur : chaque cours mène à sa feuille d'émargement ; en mode démo, création d'un cours de test.
- * - Élève : la fenêtre de signature s'ouvre quand le formateur demande les signatures (ADR 0009).
+ * - Élève : la fenêtre de signature s'ouvre quand le formateur demande les signatures (ADR 0009) ;
+ *   sur ordinateur, elle propose d'abord un QR code pour signer sur son téléphone (ADR 0016).
  */
 @Component({
   selector: 'app-accueil',
@@ -63,6 +56,8 @@ export class AccueilPage {
   protected readonly aujourdhui = jourEnLettres();
   protected readonly heure = heureParis;
   protected readonly etatFeuille = etatFeuille;
+  /** Administration : accès direct à chaque rubrique depuis l'accueil. */
+  protected readonly ongletsAdmin = ONGLETS_ADMIN;
 
   /** Seuls formateurs et étudiants ont des cours (GET /api/cours refuse l'administration). */
   protected readonly aDesCours = this.compte.role !== 'ADMIN';
@@ -107,24 +102,48 @@ export class AccueilPage {
       });
   }
 
-  /** Mode démo : crée un cours qui commence maintenant, puis ouvre sa feuille. */
+  /** Mode démo : crée un cours qui commence maintenant (dans la base de démo), puis ouvre sa feuille. */
   protected creerCoursDeTest(): void {
     if (!this.demo || this.creationEnCours()) return;
     this.creationEnCours.set(true);
     this.erreurCreation.set(null);
-    this.coursService.creer(this.demo.coursDeTest()).subscribe({
-      next: (cours) => void this.router.navigate(['/cours', cours.id]),
-      error: () => {
-        this.creationEnCours.set(false);
-        this.erreurCreation.set("Le cours de test n'a pas pu être créé.");
-      },
-    });
+    try {
+      const id = this.demo.creerCoursDeTest(this.compte);
+      void this.router.navigate(['/cours', id]);
+    } catch {
+      this.creationEnCours.set(false);
+      this.erreurCreation.set("Le cours de test n'a pas pu être créé.");
+    }
   }
 
   protected signee(demande: DemandeSignature, ligne: LigneEmargement): void {
     this.demandes.update((liste) => liste.filter((d) => d.cours.id !== demande.cours.id));
-    const a = ligne.signeLe ? ` à ${heureParis(ligne.signeLe)}` : '';
-    this.confirmation.set(`Signature enregistrée pour ${demande.cours.intitule}${a}.`);
+    this.confirmer(demande.cours.nomCours, ligne.signeLe);
+  }
+
+  private confirmer(nomCours: string, signeLe: string | null): void {
+    const a = signeLe ? ` à ${heureParis(signeLe)}` : '';
+    this.confirmation.set(`Signature enregistrée pour ${nomCours}${a}.`);
+  }
+
+  /**
+   * Des demandes ont disparu sans signature sur cette page : l'élève a peut-être signé sur son
+   * téléphone (QR code, ADR 0016), ou le formateur a fermé la feuille. L'historique le dit.
+   */
+  private confirmerSignaturesAilleurs(disparues: readonly DemandeSignature[]): void {
+    this.emargement
+      .mesEmargements()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (historique) => {
+          for (const demande of disparues) {
+            const emargement = historique.find((e) => e.cours.id === demande.cours.id);
+            if (emargement?.signeLe) this.confirmer(demande.cours.nomCours, emargement.signeLe);
+          }
+        },
+        // Confirmation de confort : un échec ne mérite pas d'alerter l'élève.
+        error: () => undefined,
+      });
   }
 
   protected reporter(demande: DemandeSignature): void {
@@ -155,7 +174,12 @@ export class AccueilPage {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((demandes) => {
-        if (demandes) this.demandes.set(demandes);
+        if (!demandes) return;
+        const disparues = this.demandes().filter(
+          (d) => !demandes.some((nouvelle) => nouvelle.cours.id === d.cours.id),
+        );
+        this.demandes.set(demandes);
+        if (disparues.length > 0) this.confirmerSignaturesAilleurs(disparues);
       });
   }
 

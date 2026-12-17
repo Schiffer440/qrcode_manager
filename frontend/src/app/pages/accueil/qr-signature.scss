@@ -1,0 +1,32 @@
+:host {
+  display: block;
+}
+
+/* Hauteur fixe : le passage du message au QR code ne fait pas sauter la fenêtre. */
+.qr-signature {
+  display: grid;
+  place-items: center;
+  width: min(15rem, 100%);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon);
+  background: #fff;
+}
+
+.qr-signature__code {
+  width: 100%;
+}
+
+.qr-signature__message {
+  padding: 1rem;
+  color: var(--encre-douce);
+  text-align: center;
+}
+
+.qr-signature__rythme {
+  margin-top: 0.5rem;
+  color: var(--encre-douce);
+  font-size: var(--texte-s);
+  text-align: center;
+}
