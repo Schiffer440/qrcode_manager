@@ -7,10 +7,10 @@ import java.time.OffsetDateTime;
  *
  * @param debut début, à l'heure de Paris avec son décalage (ex. 2026-12-15T09:00+01:00)
  * @param prof formateur, désigné par l'id de son compte
- * @param emargementOuvert feuille créée et pas encore clôturée
- * @param emargementOuvertLe création de la feuille ; null si elle n'a jamais été ouverte
- * @param signatureDemandeeLe toujours null : pas encore stocké (colonne prévue dans docs/schema.md, ADR 0013)
- * @param feuilleValideeLe toujours null : pas encore stocké (colonne prévue dans docs/schema.md, ADR 0013)
+ * @param emargementOuvert feuille ouverte et pas encore validée : pointage et signature possibles
+ * @param emargementOuvertLe première ouverture de la feuille ; null si elle n'a jamais été ouverte
+ * @param signatureDemandeeLe envoi de la demande de signature aux présents ; null si pas encore envoyée
+ * @param feuilleValideeLe validation de la feuille, qui ne change plus ensuite ; null si pas validée
  */
 public record CoursResponse(
     Long id,

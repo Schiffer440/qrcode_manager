@@ -661,19 +661,21 @@ class AdministrationControllerTest extends AdministrationTestSupport {
             Cours coursA = cours(prof, a, salle());
             Cours coursB = cours(prof, b, salle());
             String jetonProf = jeton(prof.getCompte());
-            Integer feuilleA = lire(mvc.perform(post("/api/cours/" + coursA.getId() + "/emargement").header("Authorization", jetonProf))
-                .andExpect(status().isCreated()).andReturn(), "$.id");
+            mvc.perform(post("/api/cours/" + coursA.getId() + "/ouverture").header("Authorization", jetonProf))
+                .andExpect(status().isOk());
 
             mvc.perform(json(put("/api/eleves/" + eleve.getCompte().getId()), jetonAdmin(),
                     corpsEleve("Durand", eleve.getCompte().getMail(), null, b.getId())))
                 .andExpect(status().isOk());
 
-            mvc.perform(get("/api/emargements/" + feuilleA + "/eleves").header("Authorization", jetonProf))
-                .andExpect(jsonPath("$[*].eleveId").value(org.hamcrest.Matchers.contains(eleve.getId().intValue())));
-            Integer feuilleB = lire(mvc.perform(post("/api/cours/" + coursB.getId() + "/emargement").header("Authorization", jetonProf))
-                .andReturn(), "$.id");
-            mvc.perform(get("/api/emargements/" + feuilleB + "/eleves").header("Authorization", jetonProf))
-                .andExpect(jsonPath("$[*].eleveId").value(org.hamcrest.Matchers.contains(eleve.getId().intValue())));
+            // L'élève est désigné par l'id de son compte sur la feuille (LigneEmargement.etudiant.id).
+            Integer idCompte = eleve.getCompte().getId().intValue();
+            mvc.perform(get("/api/cours/" + coursA.getId() + "/emargements").header("Authorization", jetonProf))
+                .andExpect(jsonPath("$[*].etudiant.id").value(org.hamcrest.Matchers.contains(idCompte)));
+            mvc.perform(post("/api/cours/" + coursB.getId() + "/ouverture").header("Authorization", jetonProf))
+                .andExpect(status().isOk());
+            mvc.perform(get("/api/cours/" + coursB.getId() + "/emargements").header("Authorization", jetonProf))
+                .andExpect(jsonPath("$[*].etudiant.id").value(org.hamcrest.Matchers.contains(idCompte)));
         }
 
         /** Un compte ADMIN qui aurait une fiche formateur ou élève par erreur ne doit pas être modifiable par ces routes. */

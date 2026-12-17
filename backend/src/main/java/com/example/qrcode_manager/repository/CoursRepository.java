@@ -4,6 +4,9 @@ import com.example.qrcode_manager.entity.Cours;
 import com.example.qrcode_manager.entity.Promotion;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -41,6 +44,16 @@ public interface CoursRepository extends JpaRepository<Cours, Long> {
     List<Cours> chevauchements(@Param("jour") LocalDate jour, @Param("debut") LocalTime debut, @Param("fin") LocalTime fin,
                                @Param("salleId") Long salleId, @Param("profId") Long profId,
                                @Param("promotionId") Long promotionId, @Param("exclu") Long exclu);
+
+    /**
+     * Le cours, verrouillé jusqu'à la fin de la transaction (select … for update) : la première ouverture
+     * de sa feuille et sa modification ou sa suppression par l'administration passent l'une après l'autre.
+     * Sans ce verrou, deux ouvertures simultanées créeraient chacune une feuille (la seconde échouerait
+     * sur la contrainte unique), et un cours pourrait être modifié pendant qu'on ouvre sa feuille.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Cours c where c.id = :id")
+    Optional<Cours> verrouiller(@Param("id") Long id);
 
     // Espace formateur : un formateur voit les promos de ses cours, et seulement elles.
     @Query("select distinct c.promotion from Cours c where c.prof.compte.id = :compteId")

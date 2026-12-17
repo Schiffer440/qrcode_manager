@@ -17,6 +17,7 @@ Une fiche par décision technique importante. Elles servent à garder la trace d
 | [0011](0011-authentification-jwt-spring-security.md) | Authentification : Spring Security, BCrypt et jeton JWT | Proposée |
 | [0012](0012-espace-administration.md) | Espace d'administration : référentiels, comptes et import CSV | Proposée |
 | [0013](0013-cours-geres-par-l-administration.md) | Cours créés et planifiés par l'administration | Proposée |
+| [0014](0014-feuille-emargement-cote-back.md) | Feuille d'émargement côté back : états, stockage de la signature et verrous | Proposée |
 
 **Statuts** : Proposée (en discussion) → Acceptée → éventuellement Remplacée (par une nouvelle fiche, qu'on référence).
 

@@ -3,6 +3,7 @@ package com.example.qrcode_manager.service;
 import com.example.qrcode_manager.config.CompteConnecte;
 import com.example.qrcode_manager.dto.CoursRequest;
 import com.example.qrcode_manager.dto.CoursResponse;
+import com.example.qrcode_manager.dto.CoursResumeResponse;
 import com.example.qrcode_manager.dto.IdentiteResponse;
 import com.example.qrcode_manager.dto.PromotionResponse;
 import com.example.qrcode_manager.dto.SalleResponse;
@@ -96,7 +97,7 @@ public class CoursService {
     /** Modifie un cours (administration). 404, 409 feuille déjà ouverte, puis comme la création. */
     @Transactional
     public CoursResponse update(Long id, CoursRequest request) {
-        Cours cours = getCours(id);
+        Cours cours = verrouillerCours(id);
         verifierFeuilleJamaisOuverte(cours);
         appliquer(cours, request);
         return toResponse(cours, null);
@@ -105,7 +106,7 @@ public class CoursService {
     /** Supprime un cours (administration). 404, 409 feuille déjà ouverte. */
     @Transactional
     public void delete(Long id) {
-        Cours cours = getCours(id);
+        Cours cours = verrouillerCours(id);
         verifierFeuilleJamaisOuverte(cours);
         coursRepository.delete(cours);
     }
@@ -114,6 +115,17 @@ public class CoursService {
     @Transactional(readOnly = true)
     public Cours coursDuFormateur(Long coursId, Long compteId) {
         Cours cours = getCours(coursId);
+        verifierFormateur(cours, compteId);
+        return cours;
+    }
+
+    /**
+     * Comme {@link #coursDuFormateur}, mais le cours reste verrouillé jusqu'à la fin de la transaction :
+     * la première ouverture de sa feuille ne croise ni une autre ouverture, ni une modification du cours.
+     */
+    @Transactional
+    public Cours verrouillerCoursDuFormateur(Long coursId, Long compteId) {
+        Cours cours = verrouillerCours(coursId);
         verifierFormateur(cours, compteId);
         return cours;
     }
@@ -203,16 +215,27 @@ public class CoursService {
         return t.getHour() + " h " + String.format("%02d", t.getMinute());
     }
 
-    private Cours getCours(Long id) { return coursRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cours introuvable.")); }
+    private Cours getCours(Long id) { return coursRepository.findById(id).orElseThrow(CoursService::introuvable); }
+
+    /**
+     * Le cours, verrouillé : une modification ou une suppression par l'administration et l'ouverture de sa
+     * feuille passent l'une après l'autre, et la seconde voit si la feuille a été ouverte entre-temps.
+     */
+    private Cours verrouillerCours(Long id) { return coursRepository.verrouiller(id).orElseThrow(CoursService::introuvable); }
+
+    private static ResponseStatusException introuvable() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "Cours introuvable."); }
 
     private CoursResponse toResponse(Cours c) {
         return toResponse(c, emargementRepository.findByCours_Id(c.getId()).orElse(null));
     }
 
-    /** @param feuille feuille d'émargement du cours, ou null si elle n'a jamais été ouverte */
-    private CoursResponse toResponse(Cours c, Emargement feuille) {
+    /**
+     * Le cours et l'état de sa feuille, sous la forme du contrat.
+     *
+     * @param feuille feuille d'émargement du cours, ou null si elle n'a jamais été ouverte
+     */
+    CoursResponse toResponse(Cours c, Emargement feuille) {
         Compte profCompte = c.getProf().getCompte();
-        boolean ouverte = feuille != null && !Boolean.TRUE.equals(feuille.getValide());
         return new CoursResponse(
             c.getId(),
             c.getNomCours(),
@@ -221,11 +244,16 @@ public class CoursService {
             new PromotionResponse(c.getPromotion().getId(), c.getPromotion().getNom()),
             new IdentiteResponse(profCompte.getId(), profCompte.getNom(), profCompte.getPrenom()),
             new SalleResponse(c.getSalle().getId(), c.getSalle().getNumero()),
-            ouverte,
+            feuille != null && feuille.estModifiable(),
             feuille == null ? null : feuille.getDateCreation(),
-            // Pas encore stockés : colonnes signature_demandee_le et validee_le prévues (docs/schema.md, ADR 0013).
-            null,
-            null);
+            feuille == null ? null : feuille.getSignatureDemandeeLe(),
+            feuille == null ? null : feuille.getValideeLe());
+    }
+
+    /** Le cours cité dans une autre ressource : demande de signature, historique d'un élève. */
+    static CoursResumeResponse resume(Cours c) {
+        return new CoursResumeResponse(c.getId(), c.getNomCours(),
+            instantParis(c.getJour(), c.getHeureDebut()), instantParis(c.getJour(), c.getHeureFin()));
     }
 
     /** Instant d'un jour et d'une heure à Paris, avec le décalage de ce jour-là (+01:00 l'hiver, +02:00 l'été). */

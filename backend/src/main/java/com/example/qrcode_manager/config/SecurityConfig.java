@@ -87,14 +87,16 @@ public class SecurityConfig {
                 .requestMatchers("/api/comptes/**", "/api/profs/**", "/api/eleves/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/promotions/**", "/api/salles/**").authenticated()
                 .requestMatchers("/api/promotions/**", "/api/salles/**").hasRole("ADMIN")
-                // Signature par l'étudiant. La route prend encore l'id de l'élève dans l'URL :
-                // EmargementService.signer vérifie que c'est bien celui du jeton (ADR 0011).
-                .requestMatchers(HttpMethod.PUT, "/api/emargements/*/eleves/*/signer").hasRole("ETUDIANT")
+                // Espace de l'élève : ses signatures attendues et son historique, élève tiré du jeton.
+                .requestMatchers(HttpMethod.GET, "/api/me/demandes-signature", "/api/me/emargements").hasRole("ETUDIANT")
+                // Signature depuis l'application (ADR 0009) : avant la règle PROF de /api/cours/**, qui l'engloberait.
+                .requestMatchers(HttpMethod.POST, "/api/cours/*/signature").hasRole("ETUDIANT")
                 // Espace du formateur (lecture) : ses promos et leurs élèves, formateur tiré du jeton.
                 .requestMatchers(HttpMethod.GET, "/api/me/promotions", "/api/me/promotions/*/eleves").hasRole("PROF")
                 // Lecture des cours : tout compte connecté, filtrée par CoursService (ses cours, ceux de sa promo) ;
                 // planification (création, modification, suppression) : administration seulement (ADR 0013) ;
-                // tout le reste (feuille) : formateur, et seulement sur ses propres cours.
+                // tout le reste (feuille : ouverture, pointage, demande de signature, validation…) : formateur,
+                // et seulement sur ses propres cours (vérifié par EmargementService).
                 .requestMatchers(HttpMethod.GET, "/api/cours", "/api/cours/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/cours").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/cours/*").hasRole("ADMIN")
