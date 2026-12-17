@@ -4,7 +4,7 @@ import { seConnecter } from './outils';
 /**
  * Parcours de l'administration (ADR 0012), en mode mock : une salle, une promo qui l'a pour salle
  * attitrée, un formateur, puis une promo entière importée depuis un vrai fichier CSV. Les comptes
- * créés se connectent ensuite avec leur mot de passe provisoire.
+ * créés se connectent ensuite avec leur mot de passe provisoire. Puis la planification d'un cours (ADR 0013).
  */
 
 const CSV_PROMO =
@@ -93,9 +93,9 @@ test.describe('Administration', () => {
       for await (const morceau of flux) morceaux.push(morceau as Buffer);
       return Buffer.concat(morceaux).toString('utf-8');
     });
-    expect(contenu.startsWith('\uFEFF"nom";"prenom";"mail";"promo";"mot de passe provisoire"')).toBe(
-      true,
-    );
+    expect(
+      contenu.startsWith('\uFEFF"nom";"prenom";"mail";"promo";"mot de passe provisoire"'),
+    ).toBe(true);
     expect(contenu).toContain(`"Roux";"Zoé";"zoe.roux@ecole.fr";"M1 Data";"${motDePasseZoe}"`);
 
     // Les comptes créés se connectent avec leur mot de passe provisoire
@@ -159,6 +159,44 @@ test.describe('Administration', () => {
     await expect(page.getByLabel('Prénom')).toBeFocused();
     await expect(page.getByLabel('Prénom')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByText('Saisissez le prénom.')).toBeVisible();
+  });
+
+  test('planifie un cours pour une formatrice, qui le voit dans ses cours du jour', async ({
+    page,
+  }) => {
+    await seConnecter(page, 'admin@ecole.fr');
+    await page.goto('/admin/promos');
+    await ongletActif(page, 'Cours');
+    await expect(page).toHaveURL('/admin/cours');
+
+    await page.getByRole('button', { name: 'Planifier un cours' }).click();
+    const formulaire = page.getByRole('form', { name: 'Nouveau cours' });
+    await formulaire.getByLabel('Nom du cours').fill('Atelier Docker');
+    // Jour proposé : aujourd'hui. Créneau qui chevauche « Architecture logicielle » (9 h 00 à 12 h 30, salle 204).
+    await formulaire.getByLabel('Heure de début').fill('11:00');
+    await formulaire.getByLabel('Heure de fin').fill('12:00');
+    await formulaire.getByLabel('Promo').selectOption({ label: 'B3 Dev' });
+    // La salle attitrée de la promo est proposée.
+    await expect(formulaire.getByLabel('Salle', { exact: true })).toHaveValue('1');
+    await formulaire.getByLabel('Formateur').selectOption({ label: 'Claire Martin' });
+    await formulaire.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(
+      formulaire.getByRole('alert').filter({ hasText: 'La salle 204 est déjà occupée' }),
+    ).toHaveText('La salle 204 est déjà occupée de 9 h 00 à 12 h 30 (Architecture logicielle).');
+
+    // Créneau libre, après les cours de la journée.
+    await formulaire.getByLabel('Heure de début').fill('18:00');
+    await formulaire.getByLabel('Heure de fin').fill('19:30');
+    await formulaire.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByRole('status')).toHaveText(/^Ajout effectué : cours Atelier Docker du /);
+    const ligne = page.getByRole('row', { name: /Atelier Docker/ });
+    await expect(ligne).toContainText('18 h 00 – 19 h 30');
+    await expect(ligne).toContainText('Claire Martin');
+
+    // La formatrice le voit dans ses cours du jour, sans pouvoir en planifier elle-même.
+    await seDeconnecter(page);
+    await seConnecter(page, 'prof@ecole.fr');
+    await expect(page.getByRole('heading', { level: 3, name: 'Atelier Docker' })).toBeVisible();
   });
 
   for (const mail of ['prof@ecole.fr', 'alice@ecole.fr']) {

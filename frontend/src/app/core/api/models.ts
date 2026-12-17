@@ -116,14 +116,23 @@ export interface LoginResponse {
   compte: Compte;
 }
 
+/**
+ * Création ou modification d'un cours, par l'administration seulement (ADR 0013).
+ * Refusée (409) si la salle, le formateur ou la promo ont déjà un cours qui chevauche ce créneau ;
+ * la modification et la suppression sont refusées (409) dès que la feuille a été ouverte.
+ */
 export interface CreerCoursRequest {
   nomCours: string;
-  /** Début et fin doivent tomber le même jour à l'heure de Paris. */
+  /** Début et fin doivent tomber le même jour à l'heure de Paris ; secondes ignorées. */
   debut: string;
   fin: string;
   promotionId: number;
   salleId: number;
+  /** Id du compte du formateur (comme `Prof.id` et `Cours.prof.id`). */
+  profId: number;
 }
+
+export type ModifierCoursRequest = CreerCoursRequest;
 
 /** Pointage par le formateur. */
 export interface PointageRequest {

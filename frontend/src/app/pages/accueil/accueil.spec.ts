@@ -58,6 +58,7 @@ describe("Page d'accueil", () => {
       ['Salles', '/admin/salles'],
       ['Formateurs', '/admin/formateurs'],
       ['Élèves', '/admin/eleves'],
+      ['Cours', '/admin/cours'],
     ]);
     expect(page.querySelector('.cours')).toBeNull();
     expect(appelsCours).toBe(0);

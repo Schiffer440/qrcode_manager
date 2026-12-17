@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import type { CreerCoursRequest, Role } from '../core/api/models';
+import type { Compte, Role } from '../core/api/models';
 import { configurationDemo } from './mode-demo.config';
 
 /** Compte de démonstration proposé sur la page de connexion. */
@@ -16,8 +16,12 @@ export interface ModeDemo {
   comptes: readonly CompteDemo[];
   /** Remet les données de démo à zéro, dans tous les onglets. */
   reinitialiser(): void;
-  /** Cours de test qui commence maintenant (promo B3 Dev : Alice, Bob, Inès), créé via POST /api/cours. */
-  coursDeTest(maintenant?: Date): CreerCoursRequest;
+  /**
+   * Crée, pour ce formateur, un cours de test qui commence maintenant (promo B3 Dev : Alice, Bob, Inès)
+   * et renvoie son id. Écrit directement dans la base de démo : l'API réserve la création des cours
+   * à l'administration (ADR 0013), et ce raccourci sert à montrer le déroulé d'une feuille.
+   */
+  creerCoursDeTest(prof: Pick<Compte, 'id' | 'nom' | 'prenom'>, maintenant?: Date): number;
 }
 
 /**

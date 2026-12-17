@@ -483,6 +483,92 @@ describe('AdministrationService (contre les mocks MSW)', () => {
       expect(db.comptes.some((c) => c.mail === 'p@ecole.fr')).toBe(false);
     });
   });
+
+  describe('cours (ADR 0013)', () => {
+    const demande = {
+      nomCours: 'Gestion de projet',
+      debut: '2099-01-15T09:00:00+01:00',
+      fin: '2099-01-15T10:30:00+01:00',
+      promotionId: 2,
+      salleId: 2,
+      profId: 5,
+    };
+
+    it('crée un cours pour le formateur choisi, en réponse la forme du contrat', async () => {
+      connecter('admin@ecole.fr');
+
+      const cours = await firstValueFrom(service.creerCours(demande));
+
+      expect(cours).toMatchObject({
+        nomCours: 'Gestion de projet',
+        promotion: { id: 2, nom: 'B1 Cyber' },
+        prof: { id: 5, nom: 'Nguyen', prenom: 'Thomas' },
+        salle: { id: 2, numero: 101 },
+        emargementOuvert: false,
+        emargementOuvertLe: null,
+      });
+      expect(new Date(cours.debut).toISOString()).toBe('2099-01-15T08:00:00.000Z');
+    });
+
+    it.each(['prof@ecole.fr', 'alice@ecole.fr'])(
+      'refuse la planification à %s (403)',
+      async (mail) => {
+        connecter(mail);
+
+        expect((await echec(service.creerCours(demande))).status).toBe(403);
+        expect((await echec(service.supprimerCours(1))).status).toBe(403);
+      },
+    );
+
+    it("refuse un compte qui n'est pas celui d'un formateur (400)", async () => {
+      connecter('admin@ecole.fr');
+
+      const erreur = await echec(service.creerCours({ ...demande, profId: 2 })); // Alice, étudiante
+
+      expect(erreur.status).toBe(400);
+      expect(corpsErreur(erreur).detail).toBe('Formateur inconnu.');
+    });
+
+    it('refuse un créneau où le formateur a déjà cours, et accepte celui qui commence à la fin', async () => {
+      connecter('admin@ecole.fr');
+      await firstValueFrom(service.creerCours(demande));
+
+      const erreur = await echec(
+        service.creerCours({ ...demande, nomCours: 'Autre', promotionId: 1, salleId: 1 }),
+      );
+      expect(erreur.status).toBe(409);
+      expect(corpsErreur(erreur).detail).toBe(
+        'Thomas Nguyen a déjà un cours de 9 h 00 à 10 h 30 (Gestion de projet).',
+      );
+
+      const suivant = await firstValueFrom(
+        service.creerCours({
+          ...demande,
+          debut: '2099-01-15T10:30:00+01:00',
+          fin: '2099-01-15T12:00:00+01:00',
+        }),
+      );
+      expect(suivant.id).toBeGreaterThan(0);
+    });
+
+    it('fige un cours dont la feuille a été ouverte (409 en modification et en suppression)', async () => {
+      connecter('admin@ecole.fr');
+      const cours = db.cours[0];
+      cours.emargementOuvert = true;
+      cours.emargementOuvertLe = new Date().toISOString();
+
+      expect((await echec(service.modifierCours(cours.id, demande))).status).toBe(409);
+      expect((await echec(service.supprimerCours(cours.id))).status).toBe(409);
+    });
+
+    it('refuse un instant sans fuseau (400)', async () => {
+      connecter('admin@ecole.fr');
+
+      const erreur = await echec(service.creerCours({ ...demande, debut: '2099-01-15T09:00:00' }));
+
+      expect(erreur.status).toBe(400);
+    });
+  });
 });
 
 /** POST /api/eleves/import avec un corps multipart écrit octet par octet, et le jeton du compte connecté. */

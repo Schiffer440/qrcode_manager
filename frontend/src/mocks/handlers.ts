@@ -1,11 +1,9 @@
 import { http, HttpResponse } from 'msw';
 import {
   FORMAT_TRACE_SIGNATURE,
-  LIMITES_SAISIE,
   TAILLE_MAX_SIGNATURE,
   type Compte,
   type Cours,
-  type CreerCoursRequest,
   type DemandeSignature,
   type EmargementEtudiant,
   type LigneEmargement,
@@ -20,7 +18,6 @@ import {
 } from '../app/core/api/models';
 import {
   db,
-  FEUILLE_VIERGE,
   INTENTION_DUREE_MS,
   type Intention,
   MOT_DE_PASSE_DEMO,
@@ -29,6 +26,7 @@ import {
 } from './data';
 import { handlersAdministration } from './handlers-administration';
 import { handlersFormateur } from './handlers-formateur';
+import { handlersPlanification } from './handlers-planification';
 import { API, exiger, probleme, route, tokenPour } from './outils-http';
 
 /** Réexporté pour les tests, qui fabriquent le jeton d'un compte de démo. */
@@ -94,9 +92,6 @@ function erreurTrace(trace: unknown): string | null {
   return null;
 }
 
-/** Longueur maximale du nom d'un cours (même limite que le back, CoursRequest). */
-const TAILLE_MAX_NOM_COURS = LIMITES_SAISIE.tailleMaxNomCours;
-
 /**
  * Supprime les intentions de signature (parcours QR) qui correspondent au filtre.
  * Une intention doit mourir avec la possibilité de signer : sinon, encore valable 5 min,
@@ -115,11 +110,6 @@ function signer(coursId: number, ligne: LigneEmargement, trace: string): void {
   supprimerIntentions((i) => i.coursId === coursId && i.etudiantId === ligne.etudiant.id);
 }
 
-/** Vrai si la valeur est une date ISO lisible. */
-function dateValide(valeur: unknown): valeur is string {
-  return typeof valeur === 'string' && !Number.isNaN(Date.parse(valeur));
-}
-
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
@@ -127,6 +117,7 @@ function dateValide(valeur: unknown): valeur is string {
 export const handlers = [
   ...handlersAdministration,
   ...handlersFormateur,
+  ...handlersPlanification,
 
   // ---- Authentification ----
   http.post(
@@ -175,68 +166,18 @@ export const handlers = [
     }),
   ),
 
+  /** Un cours : à son formateur, ou à l'administration (comme CoursService.findById). */
   http.get(
     `${API}/cours/:id`,
     route(({ request, params }) => {
-      const prof = exiger(request, 'PROF');
-      if (prof instanceof Response) return prof;
-      const cours = coursDuProf(prof, params['id']);
+      const compte = exiger(request, 'PROF', 'ADMIN');
+      if (compte instanceof Response) return compte;
+      if (compte.role === 'ADMIN') {
+        const cours = db.cours.find((c) => c.id === Number(params['id']));
+        return cours ? HttpResponse.json<Cours>(cours) : probleme(404, 'Cours introuvable');
+      }
+      const cours = coursDuProf(compte, params['id']);
       return cours instanceof Response ? cours : HttpResponse.json<Cours>(cours);
-    }),
-  ),
-
-  http.post(
-    `${API}/cours`,
-    route(async ({ request }) => {
-      const prof = exiger(request, 'PROF');
-      if (prof instanceof Response) return prof;
-
-      const corps = (await request.json()) as Partial<CreerCoursRequest>;
-      if (typeof corps.nomCours !== 'string' || !corps.nomCours.trim()) {
-        return probleme(400, 'Requête invalide', 'Le nom du cours est obligatoire');
-      }
-      if (corps.nomCours.trim().length > TAILLE_MAX_NOM_COURS) {
-        return probleme(
-          400,
-          'Requête invalide',
-          `Le nom du cours dépasse ${TAILLE_MAX_NOM_COURS} caractères`,
-        );
-      }
-      // Sans ce contrôle, des dates illisibles passaient les comparaisons (NaN) et le cours,
-      // créé quand même, faisait planter l'affichage des heures sur les pages de la promo.
-      if (!dateValide(corps.debut) || !dateValide(corps.fin)) {
-        return probleme(
-          400,
-          'Requête invalide',
-          'Dates de début et de fin attendues au format ISO 8601',
-        );
-      }
-      if (new Date(corps.fin) <= new Date(corps.debut)) {
-        return probleme(400, 'Requête invalide', 'La fin doit être après le début');
-      }
-      if (jourParis(corps.debut) !== jourParis(corps.fin)) {
-        return probleme(400, 'Requête invalide', 'Le cours doit commencer et finir le même jour');
-      }
-      const promotion = db.promotions.find((p) => p.id === corps.promotionId);
-      if (!promotion) {
-        return probleme(400, 'Requête invalide', 'Promotion inconnue');
-      }
-      const salle = db.salles.find((s) => s.id === corps.salleId);
-      if (!salle) {
-        return probleme(400, 'Requête invalide', 'Salle inconnue');
-      }
-      const cours: Cours = {
-        id: prochainId(),
-        nomCours: corps.nomCours.trim(),
-        debut: corps.debut,
-        fin: corps.fin,
-        promotion,
-        prof: { id: prof.id, nom: prof.nom, prenom: prof.prenom },
-        salle,
-        ...FEUILLE_VIERGE,
-      };
-      db.cours.push(cours);
-      return HttpResponse.json<Cours>(cours, { status: 201 });
     }),
   ),
 
