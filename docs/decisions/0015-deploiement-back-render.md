@@ -53,12 +53,13 @@ Mesuré le 2026-12-17 avec l'image du projet limitée comme l'offre gratuite (`d
 ## Avant le premier déploiement
 La base Supabase ne contient aucune donnée : les points ouverts des ADR 0011 et 0012 sur les données existantes (doublons qui feraient échouer V2, comptes illégitimes, mots de passe en clair) ne se posent plus. Il reste :
 - si `public` ne contient pas de table `flyway_schema_history`, supprimer les tables existantes (SQL Editor : `drop table … cascade`, après avoir vérifié qu'elles sont vides) pour que Flyway les recrée ;
+- Flyway refuse aussi un schéma `public` qui ne contient qu'une fonction. Supabase y installe `rls_auto_enable()`, appelée par l'event trigger `ensure_rls` (RLS activée à chaque `CREATE TABLE` dans `public`) : la déplacer plutôt que la supprimer, `alter function public.rls_auto_enable() set schema extensions;` (le trigger la référence par son identifiant et continue de fonctionner) ;
 - prévoir la création du premier compte ADMIN (haché BCrypt généré hors de la base) : sans lui, personne ne peut se connecter ni créer de compte.
 
 ## Mise en ligne
 1. Fusionner `develop` dans `main` (les deux plateformes déploient `main`).
-2. **Render** : New → Blueprint → ce dépôt, branche `main`. Saisir `DB_URL`, `DB_USER`, `DB_PASSWORD` (Supabase → Connect → « Session pooler », URL convertie au format `jdbc:postgresql://…?sslmode=require`) et `BREVO_API_KEY`. Attendre la sonde verte, puis noter l'URL du service.
-3. Si cette URL n'est pas `https://emargement-api.onrender.com`, la corriger dans `frontend/public/_redirects` (PR habituelle).
+2. **Render** : New → Blueprint (pas « New Web Service » : un service créé à la main ignore `render.yaml` et cherche un `Dockerfile` à la racine du dépôt) → ce dépôt, branche `main`. Saisir `DB_URL`, `DB_USER`, `DB_PASSWORD` (Supabase → Connect → « Session pooler », URL convertie au format `jdbc:postgresql://…?sslmode=require`) et `BREVO_API_KEY`. Attendre la sonde verte, puis noter l'URL du service.
+3. Reporter cette URL dans `frontend/public/_redirects` (PR habituelle) : Render ajoute un suffixe aléatoire au nom du service (`https://emargement-api-z403.onrender.com` au premier déploiement, le 2026-12-17).
 4. **Netlify** : importer le dépôt depuis GitHub, branche `main`, champs de build laissés vides (`netlify.toml` fait foi).
 5. Vérifier : `https://<site>.netlify.app/api/actuator/health` répond `UP` (le proxy fonctionne), puis connexion et page protégée (l'en-tête `Authorization` passe le proxy).
 
