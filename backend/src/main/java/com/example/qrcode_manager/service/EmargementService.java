@@ -50,13 +50,15 @@ public class EmargementService {
     private final CoursService coursService;
     private final Clock clock;
     private final EntityManager entityManager;
+    private final EmailService emailService;
 
     public EmargementService(EmargementRepository emargementRepository, EmargementEleveRepository ligneRepository,
                              EleveRepository eleveRepository, CoursService coursService, Clock clock,
-                             EntityManager entityManager) {
+                             EntityManager entityManager, EmailService emailService) {
         this.emargementRepository = emargementRepository; this.ligneRepository = ligneRepository;
         this.eleveRepository = eleveRepository; this.coursService = coursService; this.clock = clock;
         this.entityManager = entityManager;
+        this.emailService = emailService;
     }
 
     // ------------------------------------------------------------------ formateur
@@ -134,26 +136,68 @@ public class EmargementService {
         return versLigne(ligne);
     }
 
+
     /**
      * Les élèves notés présents (et ceux pointés ensuite) peuvent signer depuis l'application.
-     * 409 feuille fermée ou validée, 409 aucun élève présent. Renvoyer la demande garde la première date.
+     * 409 feuille fermée ou validée, 409 aucun élève présent.
+     * Renvoyer la demande garde la première date.
      */
     @Transactional
     public CoursResponse demanderSignatures(Long coursId, Long compteId) {
         Cours cours = coursService.coursDuFormateur(coursId, compteId);
+
         Emargement feuille = emargementRepository.verrouillerParCours(coursId)
-            .orElseThrow(() -> conflit("Ouvrez la feuille d'émargement avant de demander les signatures."));
+                .orElseThrow(() -> conflit(
+                        "Ouvrez la feuille d'émargement avant de demander les signatures."
+                ));
+
         if (!feuille.estModifiable()) {
-            throw conflit("Ouvrez la feuille d'émargement avant de demander les signatures.");
+            throw conflit(
+                    "Ouvrez la feuille d'émargement avant de demander les signatures."
+            );
         }
-        if (ligneRepository.findByEmargement_Id(feuille.getId()).stream().noneMatch(EmargementEleve::estPresent)) {
+
+        // Récupération des lignes de la feuille
+        List<EmargementEleve> lignes =
+                ligneRepository.findByEmargement_Id(feuille.getId());
+
+        // On conserve uniquement les élèves présents
+        List<EmargementEleve> presents = lignes.stream()
+                .filter(EmargementEleve::estPresent)
+                .toList();
+
+        if (presents.isEmpty()) {
             throw conflit("Notez au moins un élève présent.");
         }
+
+        // Enregistrement de la date de première demande
         if (feuille.getSignatureDemandeeLe() == null) {
             feuille.setSignatureDemandeeLe(maintenant());
         }
+
+        // Envoi d'un email à chaque élève présent
+        for (EmargementEleve ligne : presents) {
+            Compte compte = ligne.getEleve().getCompte();
+
+            try {
+                emailService.sendEmargementEmail(
+                        compte.getMail(),
+                        compte.getPrenom()
+                );
+            } catch (Exception e) {
+                // Une erreur d'envoi ne doit pas empêcher les autres emails
+                System.err.println(
+                        "Erreur d'envoi de l'email à "
+                                + compte.getMail()
+                                + " : "
+                                + e.getMessage()
+                );
+            }
+        }
+
         return coursService.toResponse(cours, feuille);
     }
+
 
     /**
      * Valide la feuille, en une transaction : les présents qui n'ont pas signé passent absents, puis la

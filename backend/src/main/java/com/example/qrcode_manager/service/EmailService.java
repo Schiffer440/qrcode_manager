@@ -52,15 +52,13 @@ public class EmailService {
     // Envoi d'émargement
     public String sendEmargementEmail(
             String email,
-            String firstname,
-            String emargementLink
+            String firstname
     ) {
         return brevoService.sendTemplate(
                 email,
                 emargementTemplate,
                 Map.of(
-                        "FIRSTNAME", firstname,
-                        "EMARGEMENT_LINK", emargementLink
+                        "FIRSTNAME", firstname
                 )
         );
     }
