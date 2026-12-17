@@ -63,6 +63,7 @@ test.describe('Accessibilité et mise en page', () => {
       ['/admin/salles', 'Ajouter une salle'],
       ['/admin/formateurs', 'Ajouter un formateur'],
       ['/admin/eleves', 'Ajouter un élève'],
+      ['/admin/cours', 'Planifier un cours'],
     ] as const) {
       await page.goto(chemin);
       await expect(page.getByRole('table').first()).toBeVisible();

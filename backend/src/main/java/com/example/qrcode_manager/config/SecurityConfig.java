@@ -93,8 +93,12 @@ public class SecurityConfig {
                 // Espace du formateur (lecture) : ses promos et leurs élèves, formateur tiré du jeton.
                 .requestMatchers(HttpMethod.GET, "/api/me/promotions", "/api/me/promotions/*/eleves").hasRole("PROF")
                 // Lecture des cours : tout compte connecté, filtrée par CoursService (ses cours, ceux de sa promo) ;
-                // tout le reste (création, feuille) : formateur, et seulement sur ses propres cours.
+                // planification (création, modification, suppression) : administration seulement (ADR 0013) ;
+                // tout le reste (feuille) : formateur, et seulement sur ses propres cours.
                 .requestMatchers(HttpMethod.GET, "/api/cours", "/api/cours/*").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/cours").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/cours/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/cours/*").hasRole("ADMIN")
                 .requestMatchers("/api/cours/**", "/api/emargements/**").hasRole("PROF")
                 // Tout le reste est refusé : une nouvelle route doit être ajoutée ici volontairement,
                 // avec son rôle, plutôt que d'être ouverte par défaut à n'importe quel compte connecté.

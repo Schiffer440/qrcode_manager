@@ -14,7 +14,7 @@ import {
 } from '../../../testing/navigation';
 import { AdministrationService } from '../../core/api/administration.service';
 import { EmargementService } from '../../core/api/emargement.service';
-import type { EleveImporte } from '../../core/api/models';
+import type { Cours, EleveImporte } from '../../core/api/models';
 import { firstValueFrom } from 'rxjs';
 
 /**
@@ -516,6 +516,195 @@ describe("Espace d'administration", () => {
 
       expect(espion).not.toHaveBeenCalled();
       expect(texte(page, '#import-fichier-erreur')).toContain('256 Ko');
+    });
+  });
+  describe('cours', () => {
+    beforeEach(() => connecterEnTantQue('admin@ecole.fr'));
+
+    /** Cours de la base de démo, loin dans le futur pour ne pas dépendre de l'heure du test. */
+    function coursPrevu(champs: Partial<Cours> = {}): Cours {
+      const cours: Cours = {
+        id: 900,
+        nomCours: 'Revue de projet',
+        debut: '2099-01-15T08:00:00.000Z', // 9 h 00 à Paris
+        fin: '2099-01-15T11:00:00.000Z', // 12 h 00 à Paris
+        promotion: db.promotions[0],
+        prof: { id: 1, nom: 'Martin', prenom: 'Claire' },
+        salle: db.salles[0],
+        emargementOuvert: false,
+        emargementOuvertLe: null,
+        signatureDemandeeLe: null,
+        feuilleValideeLe: null,
+        ...champs,
+      };
+      db.cours.push(cours);
+      return cours;
+    }
+
+    async function remplirCours(
+      harness: RouterTestingHarness,
+      page: HTMLElement,
+      champs: {
+        nom: string;
+        jour: string;
+        debut: string;
+        fin: string;
+        promo: string;
+        prof: string;
+      },
+    ): Promise<void> {
+      await cliquer(harness, page, 'Planifier un cours');
+      saisir(page, '#cours-nom', champs.nom);
+      saisir(page, '#cours-jour', champs.jour);
+      saisir(page, '#cours-debut', champs.debut);
+      saisir(page, '#cours-fin', champs.fin);
+      choisir(page, '#cours-promo', champs.promo);
+      choisir(page, '#cours-prof', champs.prof);
+    }
+
+    it("planifie un cours à l'heure de Paris, dans la salle attitrée proposée", async () => {
+      const { harness, page } = await ouvrir('/admin/cours');
+
+      await remplirCours(harness, page, {
+        nom: 'Gestion de projet',
+        jour: '2099-01-15',
+        debut: '09:00',
+        fin: '10:30',
+        promo: '2', // B1 Cyber, salle attitrée 101
+        prof: '5', // Thomas Nguyen
+      });
+      expect(page.querySelector<HTMLSelectElement>('#cours-salle')!.value).toBe('2');
+      await envoyer(harness, page);
+
+      const cree = db.cours.at(-1)!;
+      expect(cree.nomCours).toBe('Gestion de projet');
+      // 9 h à Paris en hiver = 8 h UTC, quel que soit le fuseau de la machine de test.
+      expect(new Date(cree.debut).toISOString()).toBe('2099-01-15T08:00:00.000Z');
+      expect(new Date(cree.fin).toISOString()).toBe('2099-01-15T09:30:00.000Z');
+      expect(cree.salle.numero).toBe(101);
+      expect(cree.prof.id).toBe(5);
+      expect(texte(page, '.onglet__annonce')).toBe(
+        'Ajout effectué : cours Gestion de projet du jeudi 15 janvier.',
+      );
+      expect(lignes(page)).toContain('Gestion de projet');
+    });
+
+    it('affiche le refus du serveur quand la salle est déjà prise, sans fermer le formulaire', async () => {
+      coursPrevu();
+      const { harness, page } = await ouvrir('/admin/cours');
+      const avant = db.cours.length;
+
+      await remplirCours(harness, page, {
+        nom: 'Cours en double',
+        jour: '2099-01-15',
+        debut: '11:00',
+        fin: '13:00',
+        promo: '2',
+        prof: '5',
+      });
+      choisir(page, '#cours-salle', '1'); // Salle 204, celle de la revue de projet
+      await envoyer(harness, page);
+
+      expect(texte(page, '.formulaire__erreur')).toBe(
+        'La salle 204 est déjà occupée de 9 h 00 à 12 h 00 (Revue de projet).',
+      );
+      expect(page.querySelector('form.formulaire')).not.toBeNull();
+      expect(db.cours.length).toBe(avant);
+    });
+
+    it("refuse une fin avant le début sans appeler l'API", async () => {
+      const { harness, page } = await ouvrir('/admin/cours');
+      const avant = db.cours.length;
+
+      await remplirCours(harness, page, {
+        nom: 'Cours à l’envers',
+        jour: '2099-01-15',
+        debut: '14:00',
+        fin: '13:00',
+        promo: '1',
+        prof: '1',
+      });
+      await envoyer(harness, page);
+
+      expect(texte(page, '#cours-fin-erreur')).toBe(
+        "L'heure de fin doit être après l'heure de début.",
+      );
+      expect(page.querySelector('#cours-fin')?.getAttribute('aria-invalid')).toBe('true');
+      expect(db.cours.length).toBe(avant);
+    });
+
+    it('préremplit la modification à l’heure de Paris et enregistre le nouvel horaire', async () => {
+      coursPrevu();
+      const { harness, page } = await ouvrir('/admin/cours');
+
+      await cliquer(harness, page, 'Modifier le cours Revue de projet du jeudi 15 janvier');
+      expect(page.querySelector<HTMLInputElement>('#cours-jour')!.value).toBe('2099-01-15');
+      expect(page.querySelector<HTMLInputElement>('#cours-debut')!.value).toBe('09:00');
+      expect(page.querySelector<HTMLInputElement>('#cours-fin')!.value).toBe('12:00');
+      expect(page.querySelector<HTMLSelectElement>('#cours-salle')!.value).toBe('1');
+      saisir(page, '#cours-fin', '11:15');
+      await envoyer(harness, page);
+
+      const modifie = db.cours.find((c) => c.id === 900)!;
+      expect(new Date(modifie.fin).toISOString()).toBe('2099-01-15T10:15:00.000Z');
+      expect(texte(page, '.onglet__annonce')).toBe(
+        'Modifications enregistrées : cours Revue de projet du jeudi 15 janvier.',
+      );
+    });
+
+    it('supprime un cours après confirmation dans la ligne', async () => {
+      coursPrevu();
+      const { harness, page } = await ouvrir('/admin/cours');
+
+      await cliquer(harness, page, 'Supprimer le cours Revue de projet du jeudi 15 janvier');
+      await cliquer(harness, page, 'Confirmer la suppression');
+
+      expect(db.cours.some((c) => c.id === 900)).toBe(false);
+      expect(lignes(page)).not.toContain('Revue de projet');
+    });
+
+    it('ne propose ni modification ni suppression pour un cours dont la feuille a été ouverte', async () => {
+      coursPrevu({ emargementOuvert: true, emargementOuvertLe: '2099-01-15T08:05:00.000Z' });
+      const { page } = await ouvrir('/admin/cours');
+
+      const ligne = [...page.querySelectorAll('.tableau tbody tr')].find((tr) =>
+        tr.textContent?.includes('Revue de projet'),
+      )!;
+      expect(ligne.textContent).toContain('Feuille ouverte : cours figé');
+      expect(ligne.querySelectorAll('button')).toHaveLength(0);
+    });
+
+    it('filtre par période, jour, promo et formateur', async () => {
+      coursPrevu();
+      coursPrevu({
+        id: 901,
+        nomCours: 'Cours passé',
+        debut: '2000-01-10T08:00:00.000Z',
+        fin: '2000-01-10T09:00:00.000Z',
+      });
+      const { harness, page } = await ouvrir('/admin/cours');
+
+      // À venir par défaut : pas le cours de l'an 2000.
+      expect(lignes(page)).toContain('Revue de projet');
+      expect(lignes(page)).not.toContain('Cours passé');
+
+      choisir(page, '#filtre-periode', 'passes');
+      await harness.fixture.whenStable();
+      expect(lignes(page)).toContain('Cours passé');
+      expect(lignes(page)).not.toContain('Revue de projet');
+
+      saisir(page, '#filtre-jour', '2099-01-15');
+      await harness.fixture.whenStable();
+      expect(lignes(page)).toEqual(['Revue de projet']);
+
+      choisir(page, '#filtre-prof-cours', '5');
+      await harness.fixture.whenStable();
+      expect(texte(page, '.onglet__message')).toBe('Aucun cours ne correspond à ces critères.');
+
+      choisir(page, '#filtre-prof-cours', '');
+      choisir(page, '#filtre-promo-cours', '1');
+      await harness.fixture.whenStable();
+      expect(lignes(page)).toEqual(['Revue de projet']);
     });
   });
 });

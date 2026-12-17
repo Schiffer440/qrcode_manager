@@ -4,4 +4,5 @@ export const ONGLETS_ADMIN = [
   { chemin: 'salles', libelle: 'Salles' },
   { chemin: 'formateurs', libelle: 'Formateurs' },
   { chemin: 'eleves', libelle: 'Élèves' },
+  { chemin: 'cours', libelle: 'Cours' },
 ] as const;

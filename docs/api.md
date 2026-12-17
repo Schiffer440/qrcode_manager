@@ -1,6 +1,6 @@
 # Contrat d'API
 
-> **Statut : proposition**, à valider par l'équipe back. Les types exacts sont dans [`frontend/src/app/core/api/models.ts`](../frontend/src/app/core/api/models.ts) ; les mocks qui l'implémentent dans [`frontend/src/mocks/`](../frontend/src/mocks/) (`handlers.ts`, `handlers-administration.ts`, `handlers-formateur.ts`).
+> **Statut : proposition**, à valider par l'équipe back. Les types exacts sont dans [`frontend/src/app/core/api/models.ts`](../frontend/src/app/core/api/models.ts) ; les mocks qui l'implémentent dans [`frontend/src/mocks/`](../frontend/src/mocks/) (`handlers.ts`, `handlers-administration.ts`, `handlers-planification.ts`, `handlers-formateur.ts`).
 
 Toutes les routes sont sous `/api`. Sauf mention contraire, elles exigent l'en-tête `Authorization: Bearer <jeton>`.
 Les dates sont en ISO 8601 avec fuseau. Les erreurs suivent le format problem details (RFC 9457) : `{ status, title, detail }`.
@@ -18,7 +18,14 @@ Les dates sont en ISO 8601 avec fuseau. Les erreurs suivent le format problem de
 |---|---|---|---|---|
 | GET | `/cours?date=YYYY-MM-DD` | connecté | → `Cours[]` : ceux du prof, ceux de la promo de l'étudiant, ou tous pour l'ADMIN ; triés par début | 401 |
 | GET | `/cours/{id}` | PROF du cours, ADMIN | → `Cours` | 403, 404 |
-| POST | `/cours` | PROF (le formateur est celui du jeton) | `CreerCoursRequest` → `Cours` (201) | 400 (nom du cours vide ou de plus de 200 caractères, dates absentes ou illisibles, fin ≤ début, début et fin sur deux jours à l'heure de Paris, promo ou salle inconnue), 403 |
+| POST | `/cours` | ADMIN | `CreerCoursRequest` → `Cours` (201) | 400 (nom du cours vide ou de plus de 200 caractères, dates absentes ou illisibles, fin ≤ début, début et fin sur deux jours à l'heure de Paris, promo, salle ou formateur inconnus), 409 créneau déjà pris |
+| PUT | `/cours/{id}` | ADMIN | `ModifierCoursRequest` → `Cours` | 400 comme la création, 404, 409 créneau déjà pris, 409 feuille déjà ouverte |
+| DELETE | `/cours/{id}` | ADMIN | → 204 | 404, 409 feuille déjà ouverte |
+
+Les cours sont créés, modifiés et supprimés par l'administration seulement ([ADR 0013](decisions/0013-cours-geres-par-l-administration.md)) ; le formateur consulte les siens et gère leur feuille.
+- `profId` est l'**id du compte** du formateur, comme dans le reste de l'administration ; un compte qui n'est pas celui d'un formateur donne 400 « Formateur inconnu. ».
+- **Créneau déjà pris (409)** : la salle, le formateur ou la promo ont déjà un autre cours le même jour sur des horaires qui se chevauchent (un cours qui finit à 12 h 00 et un autre qui commence à 12 h 00 ne se chevauchent pas). Le `detail` dit lequel : « La salle 204 est déjà occupée de 9 h 00 à 12 h 00 (Architecture logicielle). ».
+- **Feuille déjà ouverte (409)** : une fois la feuille ouverte, le cours est une preuve de présence ; ni ses horaires, ni sa promo, ni son formateur ne changent, et il ne peut plus être supprimé.
 
 ## Feuille d'émargement — côté formateur
 

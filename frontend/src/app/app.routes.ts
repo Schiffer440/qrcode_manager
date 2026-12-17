@@ -59,6 +59,11 @@ export const routes: Routes = [
         title: 'Élèves | Administration',
         loadComponent: () => import('./pages/admin/onglets/eleves').then((m) => m.OngletEleves),
       },
+      {
+        path: 'cours',
+        title: 'Cours | Administration',
+        loadComponent: () => import('./pages/admin/onglets/cours').then((m) => m.OngletCours),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

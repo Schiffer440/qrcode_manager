@@ -33,9 +33,10 @@ public class CoursController {
     }
 
     @GetMapping("/{id}") public CoursResponse findById(@PathVariable Long id, Authentication authentification) { return coursService.findById(id, CompteConnecte.de(authentification)); }
-    @PostMapping @ResponseStatus(HttpStatus.CREATED) public CoursResponse create(@Valid @RequestBody CoursRequest request, Authentication authentification) { return coursService.create(request, CompteConnecte.de(authentification).id()); }
-    @PutMapping("/{id}") public CoursResponse update(@PathVariable Long id, @Valid @RequestBody CoursRequest request, Authentication authentification) { return coursService.update(id, request, CompteConnecte.de(authentification).id()); }
-    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) public void delete(@PathVariable Long id, Authentication authentification) { coursService.delete(id, CompteConnecte.de(authentification).id()); }
+    // Planification : administration seulement (SecurityConfig, ADR 0013), qui désigne le formateur dans le corps.
+    @PostMapping @ResponseStatus(HttpStatus.CREATED) public CoursResponse create(@Valid @RequestBody CoursRequest request) { return coursService.create(request); }
+    @PutMapping("/{id}") public CoursResponse update(@PathVariable Long id, @Valid @RequestBody CoursRequest request) { return coursService.update(id, request); }
+    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) public void delete(@PathVariable Long id) { coursService.delete(id); }
 
     @PostMapping("/{coursId}/emargement") @ResponseStatus(HttpStatus.CREATED)
     public EmargementResponse createEmargement(@PathVariable Long coursId, Authentication authentification) { return emargementService.createOrGetForCours(coursId, CompteConnecte.de(authentification).id()); }

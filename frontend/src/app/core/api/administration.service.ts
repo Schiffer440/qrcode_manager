@@ -3,10 +3,13 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import type {
+  Cours,
+  CreerCoursRequest,
   CreerEleveRequest,
   CreerProfRequest,
   Eleve,
   EleveImporte,
+  ModifierCoursRequest,
   ModifierEleveRequest,
   ModifierProfRequest,
   Prof,
@@ -116,5 +119,27 @@ export class AdministrationService {
     formulaire.append('promotionId', String(promotionId));
     formulaire.append('fichier', fichier);
     return this.http.post<EleveImporte[]>(`${this.api}/eleves/import`, formulaire);
+  }
+
+  // ---- Cours (ADR 0013) ----
+
+  /** Tous les cours, du plus ancien au plus récent, avec l'état de leur feuille. */
+  cours(): Observable<Cours[]> {
+    return this.http.get<Cours[]>(`${this.api}/cours`);
+  }
+
+  /** Refusé (409) si la salle, le formateur ou la promo ont déjà un cours sur ce créneau. */
+  creerCours(cours: CreerCoursRequest): Observable<Cours> {
+    return this.http.post<Cours>(`${this.api}/cours`, cours);
+  }
+
+  /** Refusé (409) si le créneau est pris, ou si la feuille du cours a déjà été ouverte. */
+  modifierCours(id: number, cours: ModifierCoursRequest): Observable<Cours> {
+    return this.http.put<Cours>(`${this.api}/cours/${id}`, cours);
+  }
+
+  /** Refusé (409) si la feuille du cours a déjà été ouverte. */
+  supprimerCours(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/cours/${id}`);
   }
 }

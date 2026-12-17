@@ -21,11 +21,11 @@ test.describe('Accueil', () => {
     await expect(page.getByText("une fenêtre s'ouvrira ici pour signer")).toBeVisible();
   });
 
-  test("propose à l'administration ses quatre rubriques", async ({ page }) => {
+  test("propose à l'administration ses cinq rubriques", async ({ page }) => {
     await seConnecter(page, 'admin@ecole.fr');
 
     const rubriques = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');
-    await expect(rubriques).toHaveText(['Promos', 'Salles', 'Formateurs', 'Élèves']);
+    await expect(rubriques).toHaveText(['Promos', 'Salles', 'Formateurs', 'Élèves', 'Cours']);
     await expect(page.getByRole('heading', { level: 3 })).toHaveCount(0);
   });
 
