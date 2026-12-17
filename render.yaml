@@ -1,0 +1,47 @@
+# Déploiement du back (API Spring Boot) sur Render, à partir de backend/Dockerfile (ADR 0015).
+# Le front est sur Netlify et la base sur Supabase (ADR 0003) : ce fichier ne décrit que l'API.
+#
+# Première mise en place : dashboard Render → New → Blueprint → choisir ce dépôt et la branche main.
+# Render demande alors les valeurs marquées « sync: false » (une seule fois, à la création).
+# Référence du format : https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    runtime: docker
+    name: emargement-api
+    # Offre gratuite : 0,1 CPU, 512 Mo, mise en veille après 15 min sans trafic (≈ 1 min pour repartir).
+    plan: free
+    # Le plus proche de la France (Supabase est à choisir dans la même région). Non modifiable ensuite.
+    region: frankfurt
+    branch: main
+    # Seuls les changements dans backend/ déclenchent un déploiement ; Dockerfile et contexte
+    # de build sont relatifs à ce dossier.
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Un déploiement ne reçoit du trafic qu'une fois cette sonde en 2xx : une version qui ne démarre
+    # pas (migration en échec, variable manquante) laisse l'ancienne en ligne.
+    healthCheckPath: /api/actuator/health
+    # Déploie après chaque commit sur main, une fois la CI GitHub au vert.
+    autoDeployTrigger: checksPass
+    envVars:
+      # Supabase, chaîne « Session pooler » (IPv4), au format JDBC :
+      # jdbc:postgresql://<hôte-du-pooler>:5432/postgres?sslmode=require
+      - key: DB_URL
+        sync: false
+      # Utilisateur du pooler : postgres.<ref-projet>
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Généré par Render (256 bits en base64, 44 caractères) : différent de celui des postes de dev.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BREVO_API_KEY
+        sync: false
+      # Pas de SPRING_FLYWAY_BASELINE_ON_MIGRATE : Flyway crée lui-même tout le schéma depuis V1 (ADR 0015).
+      # Des tables présentes sans historique Flyway (créées à la main) arrêtent le démarrage avec un
+      # message explicite, au lieu de faire sauter V1 en silence : les supprimer (la base n'a pas de données).
+      - key: TZ
+        value: Europe/Paris
+      # NE PAS ajouter FLYWAY_LOCATIONS : la valeur de docker-compose.yml chargerait les comptes
+      # de démo (mot de passe connu de tous : demo1234) dans la base de production.

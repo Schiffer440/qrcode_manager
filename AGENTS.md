@@ -13,6 +13,8 @@ Contraintes du projet d'école : lancement local avec Docker, tests JavaScript o
 | `docs/` | Contrat d'API, schéma de base, décisions d'architecture (ADR) |
 | `.claude/` | Réglages partagés de Claude Code, hooks, agents du conseil |
 | `docker-compose.yml` | PostgreSQL 17, Mailpit, back, front |
+| `render.yaml` | Déploiement du back sur Render depuis `backend/Dockerfile` (ADR 0015) |
+| `netlify.toml` | Déploiement du front sur Netlify ; proxy `/api/*` vers Render dans `frontend/public/_redirects` |
 | `Makefile` | Toutes les commandes utiles (`make` pour la liste) |
 
 ## Commandes
@@ -59,6 +61,8 @@ Front : http://localhost:4200 · API : http://localhost:8080/api · Mailpit : ht
 
 ### Base de données
 Migrations Flyway dans `backend/src/main/resources/db/migration` : le dépôt est la référence du schéma, plus de modification dans le dashboard Supabase (ADR 0010). Une migration appliquée ne se modifie jamais : on en écrit une nouvelle. Données de démo dans `db/demo`, chargées en local uniquement.
+Toute nouvelle table active la RLS dans sa migration (`enable row level security`, sans politique) : sur Supabase, elle ferme l'API REST publique, sans gêner Spring qui est propriétaire des tables (V5, ADR 0015 ; vérifié par `SecuriteBaseTest`). Ne jamais toucher à `flyway_schema_history` dans une migration : Flyway la verrouille, le démarrage reste bloqué.
+Avec `make dev` lancé, chaque fichier écrit dans `backend/src` relance le back, qui applique aussitôt une nouvelle migration à la base locale : écrire une migration la stack arrêtée, ou la valider d'abord sur une base jetable.
 
 ### Dates
 Stockage en `timestamptz` (UTC). « Aujourd'hui » se calcule côté back avec `ZoneId.of("Europe/Paris")`, jamais avec `current_date` en SQL.

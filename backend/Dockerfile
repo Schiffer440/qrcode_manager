@@ -20,4 +20,6 @@ RUN useradd --system --uid 1001 spring
 USER spring
 COPY --from=build /app/app.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Le tas de la JVM est réglé sur la mémoire du conteneur (75 %), pas sur celle de la machine hôte :
+# l'offre gratuite de Render n'a que 512 Mo, et un dépassement fait tuer le conteneur (ADR 0015).
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
