@@ -43,5 +43,10 @@ services:
       # message explicite, au lieu de faire sauter V1 en silence : les supprimer (la base n'a pas de données).
       - key: TZ
         value: Europe/Paris
+      # Site Netlify, autorisé en CORS. Requis malgré le proxy /api : sans lui, toute connexion,
+      # signature ou modification est refusée en 403 « Invalid CORS request ». Plusieurs valeurs :
+      # séparées par des virgules, sans joker. À changer si le site Netlify change d'adresse.
+      - key: CORS_ORIGINES
+        value: https://my-qrcode-manager.netlify.app
       # NE PAS ajouter FLYWAY_LOCATIONS : la valeur de docker-compose.yml chargerait les comptes
       # de démo (mot de passe connu de tous : demo1234) dans la base de production.
