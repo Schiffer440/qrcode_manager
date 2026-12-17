@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.ResultActions;
 /**
  * Cours : planification par l'administration (ADR 0013), forme du contrat ({@code Cours} dans models.ts),
  * créneaux déjà pris, cours figé une fois sa feuille ouverte, et droits tirés du jeton (ADR 0011).
+ * La feuille d'émargement elle-même est testée dans {@link FeuilleEmargementControllerTest}.
  *
  * <p>Le cours de test du socle ({@link AdministrationTestSupport#cours}) a lieu le 15 décembre 2026
  * de 9 h à 12 h, heure de Paris (UTC+1 en hiver).
@@ -65,10 +66,9 @@ class CoursControllerTest extends AdministrationTestSupport {
             .contentType(MediaType.APPLICATION_JSON).content(corps));
     }
 
-    private Integer ouvrirLaFeuille(Cours c) throws Exception {
-        return lire(mvc.perform(post("/api/cours/" + c.getId() + "/emargement")
-                .header("Authorization", jeton(c.getProf().getCompte())))
-            .andExpect(status().isCreated()).andReturn(), "$.id");
+    private void ouvrirLaFeuille(Cours c) throws Exception {
+        mvc.perform(post("/api/cours/" + c.getId() + "/ouverture").header("Authorization", jeton(c.getProf().getCompte())))
+            .andExpect(status().isOk());
     }
 
     // ---------------------------------------------------------------- création par l'administration
@@ -419,56 +419,5 @@ class CoursControllerTest extends AdministrationTestSupport {
         assertThat(ids).containsExactly(deSaPromo.getId().intValue());
         mvc.perform(get("/api/cours/" + deSaPromo.getId()).header("Authorization", jeton(eleve.getCompte())))
             .andExpect(status().isForbidden());
-    }
-
-    // ---------------------------------------------------------------- feuilles d'émargement
-
-    @Test
-    void neConsulteNiNOuvreNiNeClotureLaFeuilleDUnAutreFormateur() throws Exception {
-        Prof proprietaire = prof();
-        Promotion promo = promotion();
-        eleve(promo);
-        Cours sien = cours(proprietaire, promo, salle());
-        Integer feuille = ouvrirLaFeuille(sien);
-        String intrus = jeton(prof().getCompte());
-
-        mvc.perform(post("/api/cours/" + sien.getId() + "/emargement").header("Authorization", intrus))
-            .andExpect(status().isForbidden());
-        mvc.perform(get("/api/cours/" + sien.getId() + "/emargement").header("Authorization", intrus))
-            .andExpect(status().isForbidden());
-        mvc.perform(get("/api/emargements/" + feuille + "/eleves").header("Authorization", intrus))
-            .andExpect(status().isForbidden());
-        mvc.perform(put("/api/emargements/" + feuille + "/cloturer").header("Authorization", intrus))
-            .andExpect(status().isForbidden());
-
-        mvc.perform(get("/api/emargements/" + feuille + "/eleves").header("Authorization", jeton(proprietaire.getCompte())))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(1));
-    }
-
-    /** La planification est à l'administration, la feuille au formateur : l'administration n'ouvre pas la feuille. */
-    @Test
-    void lAdministrationNOuvrePasLaFeuille() throws Exception {
-        Cours c = cours(prof(), promotion(), salle());
-
-        mvc.perform(post("/api/cours/" + c.getId() + "/emargement").header("Authorization", jetonAdmin()))
-            .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void unEtudiantNeSigneQuePourLuiMeme() throws Exception {
-        Prof prof = prof();
-        Promotion promo = promotion();
-        Eleve moi = eleve(promo);
-        Eleve camarade = eleve(promo);
-        Cours c = cours(prof, promo, salle());
-        Integer feuille = ouvrirLaFeuille(c);
-        String jeton = jeton(moi.getCompte());
-
-        mvc.perform(put("/api/emargements/" + feuille + "/eleves/" + camarade.getId() + "/signer").header("Authorization", jeton))
-            .andExpect(status().isForbidden());
-        mvc.perform(put("/api/emargements/" + feuille + "/eleves/" + moi.getId() + "/signer").header("Authorization", jeton))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.signe").value(true));
     }
 }

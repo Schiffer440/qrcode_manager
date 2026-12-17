@@ -1,6 +1,6 @@
 # Schéma de base de données
 
-> **Statut : schéma de l'équipe (2026-12-15), avec les ajouts minimaux nécessaires au contrat d'API.** La structure existante est importée de Supabase en migration Flyway `V1` (`make db-import-supabase`, [ADR 0010](decisions/0010-migrations-flyway-import-supabase.md)) ; la `V2` applique les ajouts dont l'administration a besoin (voir « Migration V2 »), les autres ajouts marqués `-- ajout` viendront ensuite. Décision associée : [ADR 0008](decisions/0008-schema-equipe-statut-deduit.md).
+> **Statut : schéma de l'équipe (2026-12-15), avec les ajouts minimaux nécessaires au contrat d'API.** La structure existante est importée de Supabase en migration Flyway `V1` (`make db-import-supabase`, [ADR 0010](decisions/0010-migrations-flyway-import-supabase.md)) ; la `V2` applique les ajouts dont l'administration a besoin (voir « Migration V2 »), la `V4` ceux de la feuille d'émargement (voir « Migration V4 », [ADR 0014](decisions/0014-feuille-emargement-cote-back.md)). Décision associée : [ADR 0008](decisions/0008-schema-equipe-statut-deduit.md).
 
 ## Exigence principale
 
@@ -10,6 +10,8 @@ Pour chaque cours, on doit pouvoir prouver **qui était présent, qui a signé e
 - le formateur pointe les présents, ou l'élève scanne le QR : cela renseigne `heure` (preuve de présence) ;
 - le formateur envoie la demande de signature (`signature_demandee_le`) : les élèves notés présents signent depuis l'app, ce qui renseigne `signe_le` et `signature` ;
 - le formateur valide la feuille (`validee_le`) : les présents qui n'ont pas signé repassent absents, puis plus rien ne change ([ADR 0009](decisions/0009-signature-depuis-l-app.md)).
+
+> Les noms réels des colonnes, après la migration V4, diffèrent du schéma cible ci-dessous : voir « Migration V4 ».
 
 Le statut renvoyé par l'API n'est pas stocké, il est **déduit** : `ABSENT` si `heure is null`, sinon `PRESENT`.
 
@@ -140,6 +142,25 @@ select role from compte where upper(trim(role)) not in ('ETUDIANT', 'PROF', 'ADM
 select id from cours where nom_cours is null;
 ```
 
+## Migration V4 (feuille d'émargement, ADR 0014)
+
+`V4__workflow_signature.sql` ajoute ce dont le déroulé de signature a besoin, en gardant les colonnes de l'équipe :
+
+| Élément | Contenu |
+|---|---|
+| `emargement.ouverte` | `true` = pointage et signature possibles ; `false` = fermée (suspendue) ou validée |
+| `emargement.signature_demandee_le`, `validee_le` | Demande de signature aux présents ; validation (feuille figée) |
+| `emargement_valide_ck` | `valide` (V1) reste vraie exactement pour une feuille validée |
+| `emargement_validee_fermee_ck` | Une feuille validée n'est plus ouverte |
+| `emargement_eleve.signe_le` | Acte de signature |
+| `emargement_eleve.signature_path` (V3) | **Tracé** de la signature : attribut `d` d'un chemin SVG (pas une URL) |
+| `emargement_eleve_signe_ck` | `signe` (V1) reste vrai exactement pour une ligne signée |
+| `emargement_eleve_signe_present_ck` | Une ligne signée a une heure de présence |
+| `emargement_eleve_trace_ck` (`not valid`) | Une nouvelle signature a un tracé ; les lignes signées avant V4 (ancienne route, sans tracé) restent telles quelles |
+| `idx_emargement_eleve_eleve` | Index de `db/constraints.sql`, créé s'il n'existe pas |
+
+Données reprises : une feuille `valide` devient validée (date de validation = date d'ouverture, l'heure réelle n'ayant jamais été enregistrée) ; une ligne `signe` reçoit `signe_le` (son heure de présence, à défaut l'ouverture de la feuille).
+
 ## Dates
 
 - `cours.jour`, `heure_debut` et `heure_fin` sont l'heure **légale de Paris** (pas d'UTC). Le back reconstruit les instants avec `ZonedDateTime.of(jour, heure, ZoneId.of("Europe/Paris"))` et les renvoie en ISO 8601 avec fuseau (`Cours.debut` / `Cours.fin` dans le contrat).
@@ -152,14 +173,14 @@ select id from cours where nom_cours is null;
 |---|---|
 | `Cours.nomCours` | `cours.nom_cours` |
 | `Cours.debut` / `fin` | `cours.jour` + `heure_debut` / `heure_fin`, à l'heure de Paris |
-| `Cours.emargementOuvert` | `emargement.validite` (`false` s'il n'existe pas encore de ligne `emargement`) |
+| `Cours.emargementOuvert` | `emargement.ouverte and validee_le is null` (`false` s'il n'existe pas encore de ligne `emargement`) |
 | `Cours.emargementOuvertLe` | `emargement.date_creation` |
 | `Cours.signatureDemandeeLe` | `emargement.signature_demandee_le` |
 | `Cours.feuilleValideeLe` | `emargement.validee_le` |
 | `Salle.numero` | `salle.numero` |
 | `LigneEmargement.id` | `emargement_eleve.id` |
 | `LigneEmargement.scanneLe` | `emargement_eleve.heure` |
-| `LigneEmargement.signeLe`, `signature` | `emargement_eleve.signe_le`, `signature` |
+| `LigneEmargement.signeLe`, `signature` | `emargement_eleve.signe_le`, `signature_path` (V4) |
 | `LigneEmargement.statut` | déduit : `PRESENT` si `heure` est renseignée |
 | `LigneEmargement.etudiant.id`, `Compte.id` | `compte.id` (pas `eleve.id`) |
 

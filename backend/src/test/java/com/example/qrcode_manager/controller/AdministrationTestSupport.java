@@ -158,7 +158,7 @@ abstract class AdministrationTestSupport {
      */
     void inscrireSurUneFeuille(Eleve eleve, Cours c) {
         Long emargement = jdbc.queryForObject(
-            "insert into emargement (date_creation, valide, cours) values (now(), true, ?) returning id", Long.class, c.getId());
+            "insert into emargement (date_creation, valide, cours) values (now(), false, ?) returning id", Long.class, c.getId());
         jdbc.update("insert into emargement_eleve (signe, eleve_id, emargement_id) values (false, ?, ?)", eleve.getId(), emargement);
     }
 

@@ -29,7 +29,7 @@ Les cours sont créés, modifiés et supprimés par l'administration seulement (
 
 ## Feuille d'émargement — côté formateur
 
-Déroulé : ouvrir la feuille → pointer les présents → envoyer la demande de signature → suivre les signatures → valider.
+Déroulé : ouvrir la feuille → pointer les présents → envoyer la demande de signature → suivre les signatures → valider. Implémenté par le back ([ADR 0014](decisions/0014-feuille-emargement-cote-back.md)), sauf `qr-token` (parcours QR, lot suivant).
 
 | Méthode | Route | Rôle | Corps → Réponse | Erreurs |
 |---|---|---|---|---|
@@ -42,6 +42,8 @@ Déroulé : ouvrir la feuille → pointer les présents → envoyer la demande d
 | GET | `/cours/{id}/qr-token` | PROF du cours | → `QrToken` (valable 15 s) | 403, 404, 409 feuille fermée |
 
 ## Feuille d'émargement — côté étudiant
+
+Implémenté par le back, sauf `/emargements/scan` et `/emargements/signature` (parcours QR, lot suivant).
 
 | Méthode | Route | Rôle | Corps → Réponse | Erreurs |
 |---|---|---|---|---|
@@ -105,4 +107,6 @@ Le formateur est toujours celui du jeton.
 - Le tracé de signature n'est **que** l'attribut `d` d'un chemin SVG : 20 000 caractères au plus (vérifié en premier), puis la grammaire `^M\d+(\.\d)? \d+(\.\d)?( [ML]\d+(\.\d)? \d+(\.\d)?)*$` sur **toute** la chaîne (`matches()` en Java, pas `find()`). Jamais de SVG complet, qui pourrait contenir du script affiché ensuite chez le formateur.
 - Une intention de signature (parcours QR) meurt avec la possibilité de signer : à la fermeture, à la validation et à toute signature de l'élève pour ce cours. Et même encore valable, elle ne permet jamais de signer une feuille fermée ou validée, ni d'écraser une signature.
 - La validation est faite en une transaction : passage des présents non signés à absent, puis `validee_le`.
+- Toute écriture sur une feuille (pointage, demande, signature, validation…) verrouille d'abord la feuille : deux écritures simultanées passent l'une après l'autre, et une signature ne peut être ni effacée par un pointage simultané, ni écrasée par la validation ([ADR 0014](decisions/0014-feuille-emargement-cote-back.md)).
+- Les heures (`emargementOuvertLe`, `scanneLe`, `signeLe`…) sont renvoyées en UTC (`…Z`), à la microseconde.
 - « Aujourd'hui » est calculé en `Europe/Paris`.
