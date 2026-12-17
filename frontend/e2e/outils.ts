@@ -49,6 +49,80 @@ export async function debordeHorizontalement(page: Page): Promise<boolean> {
   );
 }
 
+/**
+ * Défauts d'alignement des saisies (input, select) visibles dans le contenu principal.
+ *
+ * Un champ = sa saisie + son libellé (<label for>) ; son bloc est le plus petit ancêtre qui contient
+ * les deux. Deux blocs de même parent qui se chevauchent verticalement sont sur la même rangée :
+ * leurs saisies doivent avoir le même haut et la même hauteur, même si un seul des champs a un
+ * texte d'aide ou une erreur en dessous. Chaque saisie doit aussi avoir la police du texte
+ * (les select gardent sinon la police du système).
+ *
+ * Renvoie une description lisible de chaque défaut ; une liste vide si tout est aligné.
+ */
+export function saisiesMalAlignees(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const policeTexte = getComputedStyle(document.body).fontFamily;
+    const problemes: string[] = [];
+
+    const champs = [
+      ...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('main input, main select'),
+    ]
+      .filter(
+        (saisie) =>
+          saisie.checkVisibility() &&
+          !['checkbox', 'radio', 'file', 'hidden'].includes(saisie.type) &&
+          (saisie.labels?.length ?? 0) > 0,
+      )
+      .map((saisie) => {
+        const libelle = saisie.labels![0];
+        let bloc = saisie.parentElement!;
+        while (!bloc.contains(libelle)) bloc = bloc.parentElement!;
+        return {
+          nom: libelle.textContent!.trim(),
+          saisie,
+          bloc,
+          cadreBloc: bloc.getBoundingClientRect(),
+          cadre: saisie.getBoundingClientRect(),
+        };
+      });
+
+    for (const champ of champs) {
+      if (getComputedStyle(champ.saisie).fontFamily !== policeTexte) {
+        problemes.push(`« ${champ.nom} » : police différente du texte`);
+      }
+    }
+
+    // Rangées : blocs de même parent qui se chevauchent verticalement.
+    const rangees: (typeof champs)[] = [];
+    for (const champ of [...champs].sort((a, b) => a.cadreBloc.top - b.cadreBloc.top)) {
+      const rangee = rangees.find(
+        (r) =>
+          r[0].bloc.parentElement === champ.bloc.parentElement &&
+          champ.cadreBloc.top < Math.max(...r.map((c) => c.cadreBloc.bottom)),
+      );
+      if (rangee) rangee.push(champ);
+      else rangees.push([champ]);
+    }
+
+    for (const rangee of rangees) {
+      const [reference, ...autres] = rangee;
+      for (const champ of autres) {
+        const ecartHaut = Math.abs(champ.cadre.top - reference.cadre.top);
+        const ecartHauteur = Math.abs(champ.cadre.height - reference.cadre.height);
+        if (ecartHaut > 1 || ecartHauteur > 1) {
+          problemes.push(
+            `« ${champ.nom} » (haut ${Math.round(champ.cadre.top)}, hauteur ${Math.round(champ.cadre.height)})` +
+              ` n'est pas aligné sur « ${reference.nom} »` +
+              ` (haut ${Math.round(reference.cadre.top)}, hauteur ${Math.round(reference.cadre.height)})`,
+          );
+        }
+      }
+    }
+    return problemes;
+  });
+}
+
 /** Trace une signature à la souris (ou au doigt) dans la zone de signature affichée. */
 export async function tracerSignature(page: Page): Promise<void> {
   const zone = page.getByRole('img', { name: /Zone de signature/ });
