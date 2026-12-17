@@ -1,1 +1,12 @@
+# Règles Netlify (format « _redirects », copié tel quel dans le build). La première règle qui
+# correspond s'applique : le proxy de l'API doit rester AVANT la règle de l'application.
+
+# API : relayée vers le back sur Render (ADR 0015). Le front appelle /api en relatif : même origine,
+# donc ni CORS à ouvrir côté Spring ni domaine à ajouter à la CSP (_headers, connect-src 'self').
+# Adresse donnée par Render à la création du service : à corriger ici si elle diffère.
+# Netlify coupe une requête relayée au bout de 26 s : réveiller le back avant une démo (ADR 0015).
+/api/*    https://emargement-api.onrender.com/api/:splat    200
+
+# Application Angular : toute autre adresse renvoie index.html, le routeur Angular prend le relais.
+# Les fichiers qui existent (JS, CSS, polices) restent servis tels quels.
 /*    /index.html   200

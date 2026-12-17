@@ -15,7 +15,7 @@ L'équipe a construit la structure de la base dans le dashboard Supabase. L'ADR 
 - **Phase de conception** : tant que V1 n'est ni sur `develop` ni sur `main`, `make db-reimport-supabase` (`scripts/reimporter-schema-supabase.sh`) réimporte la structure dans V1, affiche les changements, puis remet à zéro **la base locale** après confirmation (Flyway refuse de démarrer si une migration déjà appliquée a changé). La commande refuse dès que V1 est partagée (`FORCE=1` pour passer outre : chaque coéquipier doit alors la relancer).
 - **Le dépôt devient la référence dès que V1 est partagée** : plus aucune modification de structure dans le dashboard, toute évolution est une nouvelle migration (V2, V3…) relue en PR, qui part ensuite vers Supabase.
 - Les données de démo (mêmes comptes que les mocks) vont dans `db/demo`, chargé **uniquement en local** (`FLYWAY_LOCATIONS` dans `docker-compose.yml`).
-- Premier déploiement sur Supabase : `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true`. Flyway marque V1 comme appliquée (les tables existent déjà) et n'exécute que V2 et suivantes. Vérifié sur une base déjà remplie.
+- Premier déploiement sur Supabase : `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true`. Flyway marque V1 comme appliquée (les tables existent déjà) et n'exécute que V2 et suivantes. Vérifié sur une base déjà remplie. *Remplacé le 2026-12-17 par l'[ADR 0015](0015-deploiement-back-render.md) : la base Supabase n'ayant aucune donnée, ses tables créées à la main sont supprimées et Flyway applique V1 et les suivantes, sans baseline.*
 
 ## Conséquences
 - `make dev` crée la structure locale tout seul ; `make reset` repart d'une base vide recréée à l'identique.

@@ -18,6 +18,7 @@ Une fiche par décision technique importante. Elles servent à garder la trace d
 | [0012](0012-espace-administration.md) | Espace d'administration : référentiels, comptes et import CSV | Proposée |
 | [0013](0013-cours-geres-par-l-administration.md) | Cours créés et planifiés par l'administration | Proposée |
 | [0014](0014-feuille-emargement-cote-back.md) | Feuille d'émargement côté back : états, stockage de la signature et verrous | Proposée |
+| [0015](0015-deploiement-back-render.md) | Déploiement du back sur Render, à partir du Dockerfile | Proposée |
 
 **Statuts** : Proposée (en discussion) → Acceptée → éventuellement Remplacée (par une nouvelle fiche, qu'on référence).
 

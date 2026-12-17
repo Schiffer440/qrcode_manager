@@ -1,0 +1,18 @@
+# Déploiement du front (Angular) sur Netlify. Le back est sur Render (render.yaml, ADR 0015).
+# Les chemins ci-dessous sont relatifs à « base ». Dans le dashboard Netlify, laisser vides les
+# champs de build (dossier de base, commande, dossier publié) : ce fichier fait foi.
+# Référence : https://docs.netlify.com/build/configure-builds/file-based-configuration/
+#
+# Ce qui n'est PAS ici, mais dans frontend/public/ (copié tel quel dans le build) :
+#   - _redirects : proxy /api/* vers Render, puis règle de l'application Angular ;
+#   - _headers   : en-têtes de sécurité (CSP, X-Frame-Options…).
+
+[build]
+  base = "frontend"
+  # Configuration « production » par défaut (angular.json) : ni MSW ni données de démo dans le build.
+  command = "npm run build"
+  publish = "dist/emargement/browser"
+
+  # Version de Node : frontend/.nvmrc (22), la même que la CI et l'image Docker de dev.
+  # npm est celui fourni avec cette version de Node, comme en CI : Netlify ne lit pas
+  # le champ « packageManager » de package.json pour npm.
